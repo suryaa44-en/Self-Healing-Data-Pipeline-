@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body style="margin:0">
+<title>AutoHeal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: operations dashboard. Navy menu rail on the left, top bar, then three rows of cards: summary, charts, tables. */
+:root {
+  --page: #f2f4f8;
+  --card: #ffffff;
+  --ink: #142033;
+  --ink-2: #4a5568;
+  --muted: #6f7b8e;
+  --line: #e3e7ee;
+  --side: #13223a;
+  --side-ink: #c4cfdf;
+  --accent: #2a78d6;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --bar-before: #c3cad5;
+  --good: #0ca30c; --serious: #ec835a; --good-ink: #006300;
+  --term-bg: #0f1a2a; --term-ink: #d3deeb;
+  --f-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d131b; --card: #18212c; --ink: #e8edf4; --ink-2: #b5c0cf; --muted: #8b97a9; --line: #263242;
+    --side: #09101a; --side-ink: #b5c0cf; --accent: #3987e5;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --bar-before: #3d4a5c; --good-ink: #3fc23f; --term-bg: #0a111b;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d131b; --card: #18212c; --ink: #e8edf4; --ink-2: #b5c0cf; --muted: #8b97a9; --line: #263242;
+  --side: #09101a; --side-ink: #b5c0cf; --accent: #3987e5;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --bar-before: #3d4a5c; --good-ink: #3fc23f; --term-bg: #0a111b;
+}
+
+* { box-sizing: border-box; }
+body { background: var(--page); color: var(--ink); font: 14px/1.5 var(--f-ui); }
+.app { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh; }
+
+aside { background: var(--side); color: var(--side-ink); padding-block: 18px; padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: 14px; display: flex; flex-direction: column; gap: 22px; }
+.brand { display: flex; align-items: center; gap: 9px; color: #fff; font-weight: 700; font-size: 19px; padding: 0 6px; }
+.brand svg { flex: none; }
+.menu { display: grid; gap: 4px; }
+.menu button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 6px; font-size: 14px; color: var(--side-ink); }
+.menu button:hover { background: rgba(255,255,255,.07); }
+.menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.menu button[aria-current="true"] { background: var(--accent); color: #fff; }
+.menu svg { width: 16px; height: 16px; flex: none; }
+
+.main { min-width: 0; display: flex; flex-direction: column; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-block: 14px; padding-left: 22px; padding-right: max(22px, env(safe-area-inset-right, 0px)); background: var(--card); border-bottom: 1px solid var(--line); }
+.topbar h1 { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink-2); flex: 1 1 auto; }
+.pill { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: var(--accent); color: #fff; }
+.team { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); }
+.team span { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: var(--card); display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+
+.view { padding-block: 20px 40px; padding-left: 22px; padding-right: max(22px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px; align-content: start; }
+.row { display: grid; gap: 16px; }
+.r1 { grid-template-columns: 1fr 1.5fr 0.8fr 1.1fr; }
+.r2 { grid-template-columns: 1fr 1.15fr 1.25fr; }
+.r3 { grid-template-columns: 1fr 1.1fr 1.25fr; }
+@media (max-width: 1240px) { .r1 { grid-template-columns: 1fr 1fr; } .r2, .r3 { grid-template-columns: 1fr 1fr; } .r2 > :last-child, .r3 > :last-child { grid-column: 1 / -1; } }
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; }
+  aside { padding-block: 10px; flex-direction: row; align-items: center; overflow-x: auto; gap: 12px; padding-right: max(14px, env(safe-area-inset-right, 0px)); }
+  .menu { display: flex; gap: 2px; }
+  .menu button { white-space: nowrap; padding: 7px 10px; }
+  .r1, .r2, .r3 { grid-template-columns: 1fr; }
+  .r2 > :last-child, .r3 > :last-child { grid-column: auto; }
+  .view, .topbar { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+}
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; scroll-margin-top: 16px; }
+.card h2 { margin: 0; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.card h2 svg { width: 16px; height: 16px; color: var(--accent); flex: none; }
+.card .note { margin: 0; font-size: 12px; color: var(--muted); }
+
+.info { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.info div { display: grid; gap: 2px; min-width: 0; }
+.info dt { font-size: 12px; color: var(--muted); }
+.info dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 420px) { .tiles { grid-template-columns: 1fr 1fr; } }
+.tile { border-radius: 6px; padding: 10px 8px; display: grid; gap: 4px; justify-items: center; text-align: center; background: color-mix(in srgb, var(--c) 11%, var(--card)); border-top: 3px solid var(--c); }
+.tile span { font-size: 12px; color: var(--ink-2); line-height: 1.25; min-height: 2.5em; display: grid; place-items: center; }
+.tile b { font-size: 26px; line-height: 1; font-weight: 700; }
+
+.donuts { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; flex: 1; }
+.donut { display: grid; justify-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); }
+.donut svg { display: block; }
+.donut text { font: 700 17px var(--f-ui); fill: var(--ink); }
+.arrow { color: var(--muted); font-size: 20px; }
+.delta { font-size: 12px; color: var(--good-ink); font-weight: 600; text-align: center; margin: 0; }
+
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font: 11px var(--f-ui); fill: var(--muted); }
+.chart .val { fill: var(--ink); font-weight: 600; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .base { stroke: var(--muted); stroke-width: 1; opacity: .5; }
+.chart [data-tip] { cursor: default; }
+.chart [data-tip]:hover { opacity: .82; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-2); flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 12px; font-weight: 600; color: var(--ink-2); background: color-mix(in srgb, var(--line) 45%, var(--card)); }
+tr:last-child td { border-bottom: none; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.mono { font-family: var(--f-mono); font-size: 12px; }
+.tag { display: inline-flex; align-items: center; gap: 6px; }
+.tag i { width: 8px; height: 8px; border-radius: 2px; background: var(--c); flex: none; }
+.nullv { color: var(--muted); font-style: italic; }
+.ok { color: var(--good-ink); font-weight: 600; }
+
+.term { margin: 0; overflow-x: auto; background: var(--term-bg); color: var(--term-ink); border-radius: 6px; padding: 14px 16px; font: 12.5px/1.65 var(--f-mono); }
+.term .g { color: #7fdca4; } .term .r { color: #f39a90; } .term .y { color: #eac46f; } .term .d { color: #7f93a8; }
+.prose { max-width: 70ch; display: grid; gap: 10px; }
+.prose p, .prose ul { margin: 0; }
+.prose ul { padding-left: 1.2em; display: grid; gap: 4px; }
+.loop { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font: 500 12px var(--f-mono); }
+.loop span { padding: 4px 9px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, var(--card)); color: var(--ink); }
+.loop i { font-style: normal; color: var(--muted); }
+.phases { display: grid; gap: 6px; }
+.phases div { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.phases div:last-child { border-bottom: none; }
+.phases b { font-family: var(--f-mono); color: var(--muted); font-weight: 500; }
+.st { font-size: 12px; padding: 1px 8px; border-radius: 99px; }
+.st.done { background: color-mix(in srgb, var(--good) 15%, var(--card)); color: var(--good-ink); }
+.st.next { background: color-mix(in srgb, var(--line) 70%, var(--card)); color: var(--ink-2); }
+
+#tip { position: fixed; pointer-events: none; z-index: 20; background: var(--ink); color: var(--card); font-size: 12px; padding: 5px 8px; border-radius: 4px; white-space: nowrap; }
+</style>
+
+<div class="app">
+  <aside>
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#5aa2f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19a4.5 4.5 0 1 0-1.3-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19z"/><path d="M9 15l2 2 4-4" stroke="#7fdca4"/></svg>
+      AutoHeal
+    </div>
+    <nav class="menu" aria-label="Sections">
+      <button type="button" id="m-dashboard" data-view="dashboard" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8v10H3z"/></svg>Dashboard</button>
+      <button type="button" id="m-dataset" data-view="dashboard" data-target="c-dataset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Dataset</button>
+      <button type="button" id="m-quality" data-view="dashboard" data-target="c-issues"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Quality Check</button>
+      <button type="button" id="m-repair" data-view="dashboard" data-target="c-repairs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>Auto Repair</button>
+      <button type="button" id="m-results" data-view="dashboard" data-target="c-preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>Results</button>
+      <button type="button" id="m-logs" data-view="logs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Logs</button>
+      <button type="button" id="m-about" data-view="about"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>About</button>
+    </nav>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h1>AI-Based Self-Healing Data Pipeline</h1>
+      <span class="pill">Review 1 · Prototype</span>
+      <span class="team"><span>AH</span>Team AutoHeal</span>
+    </header>
+
+    <!-- ============ DASHBOARD ============ -->
+    <section class="view" id="v-dashboard">
+      <div class="row r1">
+        <div class="card" id="c-dataset">
+          <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/></svg>Dataset Information</h2>
+          <dl class="info" id="info"></dl>
+        </div>
+        <div class="card" id="c-issues">
+          <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>Data Issues Detected</h2>
+          <div class="tiles" id="tiles"></div>
+        </div>
+        <div class="card">
+          <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Data Quality Score</h2>
+          <div class="donuts" id="score"></div>
+          <p class="note" id="score-note"></p>
+        </div>
+        <div class="card">
+          <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Before vs After Repair</h2>
+          <div class="donuts" id="compare"></div>
+          <p class="delta" id="delta"></p>
+        </div>
+      </div>
+
+      <div class="row r2">
+        <div class="card chart">
+          <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Types of Issues (before repair)</h2>
+          <div id="ch-types"></div>
+        </div>
+        <div class="card chart">
+          <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h10M4 12h16M4 18h7"/></svg>Column-wise Missing Values</h2>
+          <div id="ch-missing"></div>
+        </div>
+        <div class="card chart">
+          <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M5 20v-6M9 20V8M13 20v-9M17 20v-4"/></svg>Unit Price Distribution (USD)</h2>
+          <div class="legend"><span><i style="background:var(--bar-before)"></i>Before repair</span><span><i style="background:var(--s1)"></i>After repair</span></div>
+          <div id="ch-hist"></div>
+        </div>
+      </div>
+
+      <div class="row r3">
+        <div class="card">
+          <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>Sample Detected Issues</h2>
+          <div class="tbl"><table><thead><tr><th>Row</th><th>Column</th><th>Issue type</th><th>Original value</th></tr></thead><tbody id="t-samples"></tbody></table></div>
+        </div>
+        <div class="card" id="c-repairs">
+          <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>Repair Actions Performed</h2>
+          <div class="tbl"><table><thead><tr><th>Issue type</th><th>Action taken</th><th>Records</th></tr></thead><tbody id="t-repairs"></tbody></table></div>
+        </div>
+        <div class="card" id="c-preview">
+          <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>Preview of Cleaned Data</h2>
+          <div class="tbl"><table><thead><tr><th>Order ID</th><th>Customer</th><th>Product</th><th>Qty</th><th>Price</th><th>Cur.</th><th>Country</th></tr></thead><tbody id="t-preview"></tbody></table></div>
+          <p class="note" id="preview-note"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LOGS ============ -->
+    <section class="view" id="v-logs" hidden>
+      <div class="card">
+        <h2>Auto-repair run · <span class="mono" style="font-weight:400">python review1_report.py</span></h2>
+<pre class="term">Dirty file     : 492 rows -> data/review1/orders_2026-09-15_dirty.csv
+Issues found   : missing=34  duplicates=26  invalid=32  outliers=13
+Quality score  : <span class="y">79.3%</span> -> <span class="g">100.0%</span>
+  Duplicate Record    26  Removed duplicate rows
+  Invalid Format      30  Corrected format (dates, currency codes, IDs, numbers)
+  Outlier             12  Capped quantity to valid range (max 9); reset extreme prices to product median
+  Missing Value       33  Filled with mode / product median / previous timestamp
+  Unrepairable         1  Quarantined rows missing order_id or product_id
+Issues after   : <span class="g">missing=0  duplicates=0  invalid=0  outliers=0</span></pre>
+      </div>
+      <div class="card">
+        <h2>ETL pipeline run · healthy day</h2>
+<pre class="term">=== Run 2026-09-01_d5336790 started ===
+[extract_orders]         <span class="g">success</span> 0.02s  rows_out=485
+[extract_products]       <span class="g">success</span> 0.00s  rows_out=50
+[extract_exchange_rates] <span class="g">success</span> 0.31s  rate_source=api
+[profile_raw_data]       <span class="g">success</span> 0.01s  schema + column profile saved
+[clean_orders]           <span class="g">success</span> 0.01s  duplicates_removed=1 rows_out=484
+[transform_orders]       <span class="g">success</span> 0.01s  rows_out=484
+[build_daily_summary]    <span class="g">success</span> 0.00s  rows_out=25
+[load_warehouse]         <span class="g">success</span> 0.02s  fact_orders_rows=484
+=== Run finished: <span class="g">SUCCESS</span> in 0.41s ===</pre>
+      </div>
+      <div class="card">
+        <h2>ETL pipeline run · source file missing</h2>
+<pre class="term">[extract_orders] <span class="y">attempt 1 failed</span> (SourceUnavailableError); retrying in 1.0s
+[extract_orders] <span class="y">attempt 2 failed</span>; retrying in 2.0s
+[extract_orders] <span class="y">attempt 3 failed</span>; retrying in 4.0s
+[extract_orders] <span class="r">FAILED after 4 attempts</span>
+[profile_raw_data] <span class="d">skipped: upstream task failed</span>  ... 4 more skipped
+=== Run 2026-10-15_33aca2fb finished: <span class="r">FAILED</span> in 7.61s ===</pre>
+        <p class="note">Later phases will heal this case automatically instead of failing.</p>
+      </div>
+    </section>
+
+    <!-- ============ ABOUT ============ -->
+    <section class="view" id="v-about" hidden>
+      <div class="row r2">
+        <div class="card prose">
+          <h2>The project</h2>
+          <p>Data pipelines break when sources send missing values, duplicates, wrongly formatted fields or extreme values, or when a source goes down. Normally an engineer has to find and fix each problem by hand.</p>
+          <p>AutoHeal watches every pipeline run, detects these problems, decides how to fix them, repairs the data, checks the repair worked, and keeps a record so it improves over time.</p>
+          <div class="loop"><span>Monitor</span><i>→</i><span>Detect</span><i>→</i><span>Diagnose</span><i>→</i><span>Repair</span><i>→</i><span>Verify</span><i>→</i><span>Learn</span></div>
+        </div>
+        <div class="card prose">
+          <h2>Built so far</h2>
+          <ul>
+            <li>ETL pipeline reading a CSV file, a SQLite database and a live exchange-rate API</li>
+            <li>Task orchestrator with retries and failure handling</li>
+            <li>Metadata store: schema and statistics for every run</li>
+            <li>Issue detection: missing, duplicate, invalid format, outlier</li>
+            <li>Automatic repair with quarantine for unsafe cases</li>
+            <li>30 automated tests, all passing</li>
+          </ul>
+          <p class="note">Stack: Python, pandas, SQLite, scikit-learn (next), Streamlit (next)</p>
+        </div>
+        <div class="card">
+          <h2>Roadmap</h2>
+          <div class="phases" id="phases"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const D = {
+  dataset: { name: "orders_2026-09-15_dirty.csv", records: 492, columns: 10, batch_date: "2026-09-15" },
+  issues: { missing: 34, duplicates: 26, invalid: 32, outliers: 13 },
+  rows_affected: 102,
+  score: { before: 79.3, after: 100.0 },
+  rows_after: 465,
+  missing_by_column: { payment_method: 17, unit_price: 5, country: 4, quantity: 3, customer_id: 2, order_timestamp: 2, product_id: 1 },
+  price_hist: {
+    bins: [0,50,100,150,200,250,300,350,400,450,500,550,600,650,700,750,800,850,900,950,1000],
+    before: [202,62,58,39,36,0,3,10,8,0,0,12,20,11,5,0,0,0,0,0,7],
+    after:  [202,66,54,39,35,0,3,10,7,0,0,12,22,11,4,0,0,0,0,0,0]
+  },
+  samples: [
+    { row: 1, column: "payment_method", issue_type: "Missing Value", original_value: null },
+    { row: 3, column: "currency", issue_type: "Invalid Format", original_value: " inr$" },
+    { row: 39, column: "(entire row)", issue_type: "Duplicate Record", original_value: null },
+    { row: 56, column: "quantity", issue_type: "Outlier", original_value: "120" },
+    { row: 99, column: "unit_price", issue_type: "Missing Value", original_value: null },
+    { row: 390, column: "order_timestamp", issue_type: "Invalid Format", original_value: "15/09/2026 19:33" },
+    { row: 461, column: "payment_method", issue_type: "Missing Value", original_value: null },
+    { row: 489, column: "unit_price", issue_type: "Invalid Format", original_value: "Rs.1,089.64" }
+  ],
+  repairs: [
+    { issue: "Missing Value", action: "Filled with mode / product median / previous timestamp", n: 33 },
+    { issue: "Duplicate Record", action: "Removed duplicate rows", n: 26 },
+    { issue: "Invalid Format", action: "Corrected format (dates, currency, IDs, numbers)", n: 30 },
+    { issue: "Outlier", action: "Capped quantity to max 9; extreme prices reset to product median", n: 12 },
+    { issue: "Unrepairable", action: "Quarantined (missing order_id or product_id)", n: 1 }
+  ],
+  preview: [
+    ["ORD-20260915-00001","CUST-04837","P008",2,"50.80","EUR","France"],
+    ["ORD-20260915-00002","CUST-02504","P033",1,"66.25","EUR","Germany"],
+    ["ORD-20260915-00003","CUST-00888","P005",3,"3852.70","INR","India"],
+    ["ORD-20260915-00004","CUST-03480","P027",1,"26.54","EUR","France"],
+    ["ORD-20260915-00005","CUST-03969","P012",4,"33.66","EUR","France"]
+  ]
+};
+const TYPES = [
+  { key: "missing", name: "Missing Value", label: "Missing Values", c: "var(--s1)" },
+  { key: "duplicates", name: "Duplicate Record", label: "Duplicate Records", c: "var(--s2)" },
+  { key: "invalid", name: "Invalid Format", label: "Invalid Formats", c: "var(--s3)" },
+  { key: "outliers", name: "Outlier", label: "Outliers", c: "var(--s4)" }
+];
+const colorOf = name => (TYPES.find(t => t.name === name) || { c: "var(--muted)" }).c;
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const fmtDate = iso => new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+// ---- summary cards
+$("info").innerHTML = [
+  ["Dataset name", D.dataset.name], ["Total records", D.dataset.records.toLocaleString()],
+  ["Total columns", D.dataset.columns], ["Batch date", fmtDate(D.dataset.batch_date)]
+].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
+
+$("tiles").innerHTML = TYPES.map(t =>
+  `<div class="tile" style="--c:${t.c}"><span>${t.label}</span><b>${D.issues[t.key]}</b></div>`).join("");
+
+function donut(pct, color, size = 92) {
+  const r = size / 2 - 8, c = 2 * Math.PI * r;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${pct}%">
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--line)" stroke-width="10"/>
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round"
+      stroke-dasharray="${c * pct / 100} ${c}" transform="rotate(-90 ${size/2} ${size/2})"/>
+    <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central">${pct}%</text></svg>`;
+}
+$("score").innerHTML = `<div class="donut">${donut(D.score.before, "var(--serious)", 108)}</div>`;
+$("score-note").textContent = `${D.rows_affected} of ${D.dataset.records} rows had at least one issue.`;
+$("compare").innerHTML =
+  `<div class="donut">${donut(D.score.before, "var(--serious)")}Before repair</div><span class="arrow" aria-hidden="true">→</span>` +
+  `<div class="donut">${donut(D.score.after, "var(--good)")}After repair</div>`;
+$("delta").textContent = `+${(D.score.after - D.score.before).toFixed(1)} points · 0 issues remain`;
+
+// ---- chart helpers
+function svg(w, h, body) { return `<svg viewBox="0 0 ${w} ${h}" role="img">${body}</svg>`; }
+function topRounded(x, y, w, h, r) {   // bar with 4px rounded data-end, square at the baseline
+  if (h <= 0) return "";
+  r = Math.min(r, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+function rightRounded(x, y, w, h, r) {
+  if (w <= 0) return "";
+  r = Math.min(r, h / 2, w);
+  return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
+}
+const niceMax = v => { const p = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / p * 2) / 2 * p; };
+
+// Types of issues: vertical bars
+(function () {
+  const W = 340, H = 210, L = 30, R = 8, T = 18, B = 34, ih = H - T - B, iw = W - L - R;
+  const max = niceMax(Math.max(...TYPES.map(t => D.issues[t.key]))), y = v => T + ih - v / max * ih;
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = max / 4 * i, yy = y(v);
+    g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text x="${L - 6}" y="${yy + 3}" text-anchor="end">${v}</text>`; }
+  const slot = iw / TYPES.length, bw = Math.min(46, slot * .55);
+  TYPES.forEach((t, i) => { const v = D.issues[t.key], x = L + slot * i + (slot - bw) / 2;
+    g += `<path d="${topRounded(x, y(v), bw, T + ih - y(v), 4)}" fill="${t.c}" data-tip="${t.label}: ${v}"/>`;
+    g += `<text class="val" x="${x + bw / 2}" y="${y(v) - 5}" text-anchor="middle">${v}</text>`;
+    g += `<text x="${x + bw / 2}" y="${H - B + 16}" text-anchor="middle">${t.label.split(" ")[0]}</text>`; });
+  g += `<line class="base" x1="${L}" x2="${W - R}" y1="${T + ih}" y2="${T + ih}"/>`;
+  $("ch-types").innerHTML = svg(W, H, g);
+})();
+
+// Column-wise missing values: horizontal bars, single hue
+(function () {
+  const rows = Object.entries(D.missing_by_column);
+  const W = 340, rowH = 24, L = 112, R = 30, T = 4, H = T + rows.length * rowH + 22, iw = W - L - R;
+  const max = niceMax(Math.max(...rows.map(r => r[1]))), x = v => L + v / max * iw;
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = max / 4 * i;
+    g += `<line class="grid" x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${T + rows.length * rowH}"/><text x="${x(v)}" y="${H - 6}" text-anchor="middle">${v}</text>`; }
+  rows.forEach(([col, v], i) => { const yy = T + i * rowH + 5, bh = rowH - 10;
+    g += `<text x="${L - 8}" y="${yy + bh / 2 + 4}" text-anchor="end">${col}</text>`;
+    g += `<path d="${rightRounded(L, yy, x(v) - L, bh, 4)}" fill="var(--s1)" data-tip="${col}: ${v} missing"/>`;
+    g += `<text class="val" x="${x(v) + 5}" y="${yy + bh / 2 + 4}">${v}</text>`; });
+  g += `<line class="base" x1="${L}" x2="${L}" y1="${T}" y2="${T + rows.length * rowH}"/>`;
+  $("ch-missing").innerHTML = svg(W, H, g);
+})();
+
+// Unit price histogram: before (grey, behind) vs after (blue, front)
+(function () {
+  const h = D.price_hist, n = h.before.length;
+  const W = 380, H = 210, L = 34, R = 8, T = 22, B = 30, ih = H - T - B, iw = W - L - R;
+  const max = niceMax(Math.max(...h.before, ...h.after)), y = v => T + ih - v / max * ih, slot = iw / n;
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = max / 4 * i, yy = y(v);
+    g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text x="${L - 6}" y="${yy + 3}" text-anchor="end">${v}</text>`; }
+  const range = i => i === n - 1 ? `$${h.bins[i]}+` : `$${h.bins[i]}–${h.bins[i + 1]}`;
+  for (let i = 0; i < n; i++) {
+    const x = L + slot * i, b = h.before[i], a = h.after[i], tip = `${range(i)}: before ${b}, after ${a}`;
+    g += `<path d="${topRounded(x + 1, y(b), slot - 2, T + ih - y(b), 3)}" fill="var(--bar-before)" data-tip="${tip}"/>`;
+    g += `<path d="${topRounded(x + slot * .25, y(a), slot * .5, T + ih - y(a), 2)}" fill="var(--s1)" stroke="var(--card)" stroke-width="1.5" data-tip="${tip}"/>`;
+  }
+  [0, 5, 10, 15, 20].forEach(i => g += `<text x="${L + slot * i + slot / 2}" y="${H - B + 16}" text-anchor="middle">${i === 20 ? "$1000+" : "$" + h.bins[i]}</text>`);
+  const ox = L + slot * (n - 1) + slot / 2, last = h.before[n - 1];
+  g += `<text class="val" x="${ox}" y="${y(last) - 8}" text-anchor="end">${last} extreme → ${h.after[n - 1]}</text>`;
+  g += `<line class="base" x1="${L}" x2="${W - R}" y1="${T + ih}" y2="${T + ih}"/>`;
+  $("ch-hist").innerHTML = svg(W, H, g);
+})();
+
+// ---- tables
+$("t-samples").innerHTML = D.samples.map(s => `<tr><td class="num">${s.row}</td><td class="mono">${esc(s.column)}</td>
+  <td><span class="tag" style="--c:${colorOf(s.issue_type)}"><i></i>${s.issue_type}</span></td>
+  <td class="mono">${s.original_value === null ? '<span class="nullv">' + (s.issue_type === "Duplicate Record" ? "same as row " + (s.row - 1) : "empty") + "</span>" : esc(JSON.stringify(s.original_value).slice(1, -1))}</td></tr>`).join("");
+$("t-repairs").innerHTML = D.repairs.map(r => `<tr><td><span class="tag" style="--c:${colorOf(r.issue)}"><i></i>${r.issue}</span></td>
+  <td style="white-space:normal;min-width:180px">${esc(r.action)}</td><td class="num">${r.n}</td></tr>`).join("");
+$("t-preview").innerHTML = D.preview.map(r => `<tr>${r.map((v, i) => `<td class="${i === 3 || i === 4 ? "num" : i < 3 ? "mono" : ""}">${esc(v)}</td>`).join("")}</tr>`).join("");
+$("preview-note").innerHTML = `<span class="ok">${D.rows_after} clean rows</span> · ${D.dataset.records - D.rows_after} removed (26 duplicates, 1 quarantined)`;
+
+const PHASES = [["Planning, literature survey, design", 1], ["Base ETL pipeline", 1], ["Fault injection", 0], ["ML anomaly detection", 0],
+  ["AI diagnosis", 0], ["Self-healing engine", 0], ["Learning from incidents", 0], ["Live dashboard and alerts", 0], ["Evaluation", 0], ["Report and demo", 0]];
+$("phases").innerHTML = PHASES.map(([p, done], i) => `<div><b>${i}</b><span>${p}</span><span class="st ${done ? "done" : "next"}">${done ? "Done" : i === 2 ? "Prototype" : "Planned"}</span></div>`).join("");
+
+// ---- navigation
+const views = ["dashboard", "logs", "about"];
+document.querySelectorAll(".menu button").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll(".menu button").forEach(b => b.setAttribute("aria-current", b === btn ? "true" : "false"));
+  views.forEach(v => $("v-" + v).hidden = v !== btn.dataset.view);
+  const target = btn.dataset.target ? $(btn.dataset.target) : null;
+  if (target) target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  else window.scrollTo(0, 0);
+}));
+
+// ---- tooltip
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest && e.target.closest("[data-tip]");
+  if (!el) { tip.hidden = true; return; }
+  tip.textContent = el.dataset.tip; tip.hidden = false;
+  const w = tip.offsetWidth;
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - w - 8) + "px";
+  tip.style.top = (e.clientY - 34) + "px";
+});
+</script>
+
+</body>
+</html>

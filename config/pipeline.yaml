@@ -1,0 +1,35 @@
+# Configuration for the e-commerce sales pipeline.
+# All paths are relative to the project root.
+
+pipeline_name: ecommerce_sales_daily
+
+paths:
+  raw_orders_dir: data/raw/orders
+  products_db: data/raw/source_products.db
+  rates_cache: data/raw/exchange_rates_cache.json
+  warehouse_db: data/warehouse/warehouse.db
+  metadata_db: data/metadata/metadata.db
+  log_dir: logs
+
+api:
+  # Frankfurter: free exchange-rate API, no key needed. Historical rates at /<YYYY-MM-DD>.
+  exchange_rates_url: https://api.frankfurter.dev/v1
+  base_currency: USD
+  symbols: [INR, EUR, GBP]
+  timeout_seconds: 10
+
+# Used when the API is unreachable and no cached rates exist (1 USD = x).
+default_rates:
+  USD: 1.0
+  INR: 95.0
+  EUR: 0.86
+  GBP: 0.74
+
+orchestration:
+  extract_retries: 3
+  retry_base_delay_seconds: 1.0
+
+generator:
+  seed: 42
+  num_products: 50
+  base_orders_per_day: 500
