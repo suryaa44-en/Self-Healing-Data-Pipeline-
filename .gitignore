@@ -222,3 +222,5 @@ __marimo__/
 # Project: generated at runtime
 data/
 logs/
+references/*.pdf
+references/*.zip

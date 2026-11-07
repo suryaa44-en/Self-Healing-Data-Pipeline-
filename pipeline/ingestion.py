@@ -13,7 +13,7 @@ def extract_orders(ctx) -> pd.DataFrame:
     path = ctx.config["paths"]["raw_orders_dir"] / f"orders_{ctx.batch_date}.csv"
     if not path.exists():
         raise SourceUnavailableError(f"Orders file not found: {path.name}")
-    orders = pd.read_csv(path)
+    orders = pd.read_csv(path, dtype=str)  # as text, so the healer sees values exactly as received
     ctx.record(rows_out=len(orders), source_file=path.name)
     return orders
 
@@ -24,7 +24,7 @@ def extract_products(ctx) -> pd.DataFrame:
         raise SourceUnavailableError(f"Products database not found: {db_path.name}")
     with connect(db_path) as conn:
         products = pd.read_sql_query(
-            "SELECT product_id, product_name, category, cost_price_usd FROM products", conn)
+            "SELECT product_id, product_name, category, list_price_usd, cost_price_usd FROM products", conn)
     ctx.record(rows_out=len(products))
     return products
 

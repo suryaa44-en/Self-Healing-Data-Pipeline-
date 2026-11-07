@@ -30,7 +30,8 @@ def build_quarantine(frames: list[pd.DataFrame], batch_date: str) -> pd.DataFram
 def load_warehouse(ctx) -> dict:
     orders = ctx.results["transform_orders"]["orders"]
     summary = ctx.results["build_daily_summary"]
-    quarantine = build_quarantine([ctx.results["clean_orders"]["rejected"],
+    quarantine = build_quarantine([ctx.results["heal_orders"]["quarantined"],
+                                   ctx.results["clean_orders"]["rejected"],
                                    ctx.results["transform_orders"]["rejected"]], ctx.batch_date)
     ctx.metadata.save_snapshot(ctx.run_id, ctx.batch_date, "fact_orders", orders)
 

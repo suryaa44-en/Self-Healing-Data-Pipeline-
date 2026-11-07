@@ -10,6 +10,9 @@ paths:
   warehouse_db: data/warehouse/warehouse.db
   metadata_db: data/metadata/metadata.db
   log_dir: logs
+  anomaly_model: data/models/batch_anomaly.joblib
+  truth_dir: data/truth
+  powerbi_dir: data/powerbi
 
 api:
   # Frankfurter: free exchange-rate API, no key needed. Historical rates at /<YYYY-MM-DD>.
@@ -28,6 +31,17 @@ default_rates:
 orchestration:
   extract_retries: 3
   retry_base_delay_seconds: 1.0
+
+# Phase 2: AutoHeal diagnosis and recovery engine
+healing:
+  enabled: true
+  auto_apply_confidence: 0.8      # repairs below this go to human review
+  # Missing values in these columns are imputed only when confident; otherwise held for review.
+  critical_columns: [quantity, unit_price, currency, country, order_timestamp, status]
+  near_duplicate_seconds: 120     # same order re-submitted within this window
+  reference_days: 7               # warehouse history used for drift checks and schema matching
+  drift_psi_threshold: 0.2
+  drift_ks_pvalue: 0.001
 
 generator:
   seed: 42

@@ -49,3 +49,63 @@ def inject_faults(orders: pd.DataFrame, seed: int = 7, missing: int = 30, duplic
     # Each duplicate lands right after its original, like a double-submitted order.
     dupes = df.loc[rng.choice(len(df), duplicates, replace=False)]
     return pd.concat([df, dupes]).sort_index(kind="stable").reset_index(drop=True)
+
+
+# ---- Phase 2 scenarios --------------------------------------------------------------
+# Each scenario takes a clean day (strings) and returns (dirty, truth). truth is what a
+# perfect repair would produce; for genuine source changes (drift, lost rows) it is the
+# changed data itself, because there is nothing to "fix".
+
+def inject_near_duplicates(df: pd.DataFrame, n: int, rng) -> pd.DataFrame:
+    """Re-submitted orders: same customer/product/qty/price, new order_id, a few seconds later."""
+    df = df.reset_index(drop=True)
+    picks = rng.choice(len(df), n, replace=False)
+    last = int(df["order_id"].str[-5:].astype(int).max())
+    copies = df.loc[picks].copy()
+    for i, (idx, row) in enumerate(copies.iterrows(), start=1):
+        ts = datetime.fromisoformat(row["order_timestamp"]) + pd.Timedelta(seconds=int(rng.integers(5, 90)))
+        copies.at[idx, "order_timestamp"] = ts.isoformat()
+        copies.at[idx, "order_id"] = f"{row['order_id'][:13]}{last + i:05d}"
+    return pd.concat([df, copies]).sort_index(kind="stable").reset_index(drop=True)
+
+
+def scenario_mixed_quality(clean, rng):
+    dirty = inject_faults(clean, seed=int(rng.integers(1 << 31)))
+    return inject_near_duplicates(dirty, 8, rng), clean
+
+
+def scenario_schema_drift(clean, rng):
+    dirty = clean.rename(columns={"unit_price": "price", "quantity": "qty", "customer_id": "client_ref"})
+    dirty.insert(3, "coupon_code", rng.choice(["", "SAVE10", "FEST20"], len(dirty)))
+    return dirty, clean
+
+
+def scenario_outliers(clean, rng):
+    return inject_faults(clean, seed=int(rng.integers(1 << 31)), missing=0, duplicates=0, invalid=0,
+                         outliers=30), clean
+
+
+def scenario_price_drift(clean, rng, factor: float = 1.35):
+    drifted = clean.copy()
+    drifted["unit_price"] = (drifted["unit_price"].astype(float) * factor).round(2).astype(str)
+    return drifted, drifted
+
+
+def scenario_volume_drop(clean, rng, keep: float = 0.4):
+    kept = clean.sample(frac=keep, random_state=int(rng.integers(1 << 31))).sort_index()
+    return kept, kept
+
+
+def scenario_combined(clean, rng):
+    dirty, _ = scenario_mixed_quality(clean, rng)
+    return dirty.rename(columns={"unit_price": "price", "quantity": "qty", "customer_id": "client_ref"}), clean
+
+
+SCENARIOS = {
+    "mixed_quality": ("Missing values, duplicates, near-duplicates, bad formats, outliers", scenario_mixed_quality),
+    "schema_drift": ("Source renamed 3 columns and added a new one", scenario_schema_drift),
+    "outliers": ("Decimal-shifted prices and impossible quantities", scenario_outliers),
+    "price_drift": ("All prices rose 35% at the source (real change, not an error)", scenario_price_drift),
+    "volume_drop": ("60% of the day's orders never arrived", scenario_volume_drop),
+    "combined": ("Data-quality faults plus the same column renames as before", scenario_combined),
+}

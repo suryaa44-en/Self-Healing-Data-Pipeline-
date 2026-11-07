@@ -25,7 +25,7 @@ FORMATS = {
     "currency": "|".join(CURRENCIES),
     "order_timestamp": r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}",
     "country": "|".join(COUNTRIES),
-    "payment_method": "|".join(PAYMENT_METHODS),
+    "payment_method": "|".join(PAYMENT_METHODS + ["unknown"]),  # "unknown" = explicitly unrecorded
     "status": "|".join(STATUSES),
 }
 UNREPAIRABLE = ["order_id", "product_id"]
@@ -106,7 +106,12 @@ def _fix_format(col: str, value) -> str | None:
         m = re.search(r"\d+", v)
         if m:
             n = int(m.group())
-            fixed = {"customer_id": f"CUST-{n:05d}", "product_id": f"P{n:03d}", "quantity": str(n)}[col]
+            if col == "customer_id":
+                fixed = f"CUST-{n:05d}"
+            elif col == "product_id":
+                fixed = f"P{n:03d}"
+            else:
+                fixed = str(n)
     elif col == "unit_price":
         m = re.search(r"\d[\d,]*(\.\d+)?", v)
         fixed = m.group().replace(",", "") if m else None

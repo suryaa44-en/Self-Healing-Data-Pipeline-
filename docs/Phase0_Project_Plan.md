@@ -1,5 +1,9 @@
-# AI-Based Self-Healing Data Pipeline
-## Phase 0: Project Planning & Design Document
+# AutoHeal: AI-Based Self-Healing Big Data Pipeline
+## Project Planning & Design Document (Phase 1 of the review presentation)
+
+> **Updated to match the review presentation:** project name AutoHeal; three implementation phases (Section 14);
+> dashboard in Power BI and history profiling in PySpark, no Kafka (Section 8); the comparison baseline is a
+> conventional rule-based cleaner (Section 13); the presentation's five papers are added to the survey (rows 18–22).
 
 ---
 
@@ -7,7 +11,7 @@
 
 Modern organisations depend on automated data pipelines to move data from source systems into warehouses, dashboards and machine-learning models. These pipelines fail often and silently. A source renames a column, an API times out, a file arrives with half its values missing, or the data distribution shifts. In a traditional pipeline every such failure stops the flow (or worse, lets bad data through) until an engineer manually investigates and fixes it, which leads to hours of *data downtime*.
 
-This project designs and builds an **AI-Based Self-Healing Data Pipeline**: a batch ETL pipeline wrapped in an intelligent control loop that continuously **monitors** pipeline runs and data, **detects** anomalies using rule-based checks, statistical tests and machine-learning models, **diagnoses** the root cause of each fault, **remediates** it automatically using a library of safe repair actions, **verifies** the repair, and **learns** from every incident. High-confidence fixes are applied automatically, and low-confidence or high-risk cases are escalated to a human with full diagnostic context. The system is evaluated by deliberately injecting faults and measuring detection accuracy, diagnosis accuracy, auto-fix success rate and Mean Time To Recovery (MTTR) against a pipeline without self-healing.
+This project designs and builds an **AI-Based Self-Healing Data Pipeline**: a batch ETL pipeline wrapped in an intelligent control loop that continuously **monitors** pipeline runs and data, **detects** anomalies using rule-based checks, statistical tests and machine-learning models, **diagnoses** the root cause of each fault, **remediates** it automatically using a library of safe repair actions, **verifies** the repair, and **learns** from every incident. High-confidence fixes are applied automatically, and low-confidence or high-risk cases are escalated to a human with full diagnostic context. The system is evaluated by deliberately injecting faults and measuring detection accuracy, diagnosis accuracy, auto-fix success rate and Mean Time To Recovery (MTTR) against a conventional rule-based data-cleaning approach.
 
 ---
 
@@ -43,7 +47,7 @@ In conventional pipelines:
 5. Develop a **self-healing remediation engine** with a playbook of safe repair actions, a confidence-based policy layer, and post-repair verification.
 6. Maintain an **incident knowledge base** so the system learns from past faults and fixes.
 7. Provide a **monitoring dashboard** and alerts showing pipeline health, incidents and repairs.
-8. **Evaluate** the system quantitatively (Precision/Recall/F1, diagnosis accuracy, auto-fix success rate, MTTR) against a baseline pipeline without self-healing.
+8. **Evaluate** the system quantitatively (Precision/Recall/F1, diagnosis accuracy, auto-fix success rate, MTTR, cell-level accuracy) against a conventional rule-based data-cleaning approach.
 
 ---
 
@@ -89,6 +93,11 @@ In conventional pipelines:
 | 15 | Eshun et al., *Agentic Self-Healing for Data and AI Pipelines: An Affordable Vendor-Agnostic Architecture using Open-Source Software* | arXiv:2608.01955, 2026 | Argues the barrier is architectural, not technological; proposes open-source reference architecture with policy checks, AI diagnosis, human approval and governed remediation | Validates our open-source, policy-gated design approach |
 | 16 | Tan et al., *Safe and Adaptive Cloud Healing: Verifying LLM-Generated Recovery Plans with a Neural-Symbolic World Model* (PASE) | arXiv:2607.01595, 2026 | Verifies LLM-generated recovery plans before execution; >40% lower recovery time on fault-injection data | Supports our "verify before/after fix" safety step; targets cloud infra, not data pipelines |
 | 17 | Open-source project *self-healing-data-pipeline* (Airflow + Ollama/LLaMA 3.2) | GitHub | Airflow pipeline with data-quality contracts and LLM-assisted automatic fixes | Practical reference implementation; limited evaluation |
+| 18 | *Self-Healing Data Pipelines: AI-Enabled Error Detection and Recovery in Cloud* (from presentation) | 2025 | Integrated framework for detecting, diagnosing and recovering from pipeline failures | Source of our monitor → detect → diagnose → repair → verify workflow; full text not yet located (see references/README.md) |
+| 19 | Abdelaal et al., *ReClean: Reinforcement Learning for Automated Data Cleaning in ML Pipelines* | ICDE Workshops (DBML) 2024 | RL agent chooses which cleaning operation to apply, judged by downstream model performance | Motivates selecting repairs intelligently instead of fixed rules; focuses on ML pipelines |
+| 20 | Mecca, Papotti, Santoro & Veltri, *BUNNI: Learning Repair Actions in Rule-driven Data Cleaning* | ACM JDIQ 16(2) 2024 | ML decides how to repair rule violations; asks the user when not confident and learns from the answer | Direct model for our confidence policy and human-in-the-loop review |
+| 21 | Foidl et al., *Data Pipeline Quality: Influencing Factors, Root Causes of Data-related Issues, and Processing Problem Areas for Developers* | J. Systems and Software 207, 2024 | 41 factors affecting pipeline quality; most data issues arise in cleaning and stem from incorrect data types | Justifies our focus on format/type validation, ingestion reliability and metadata |
+| 22 | Côté et al., *Data Cleaning and Machine Learning: A Systematic Literature Review* | Automated Software Engineering 31, 2024 (arXiv 2023) | Review of 101 papers (2016–2022): imputation, outlier detection, entity matching, holistic cleaning | Guided our choice of imputation, outlier and duplicate-matching techniques |
 
 ### 5.1 Research gaps identified
 1. **Detection without healing:** Production tools (TFX, Deequ, Great Expectations) detect data problems but leave repair to humans.
@@ -168,18 +177,19 @@ The design is source-agnostic, so a public dataset (e.g. the Olist Brazilian e-c
 | Layer | Technology | Why |
 |---|---|---|
 | Language | Python 3.13 | Standard for data engineering and ML |
-| Data processing | pandas, NumPy | Mature, simple for batch-sized data |
-| Orchestration | Custom lightweight DAG runner (Phase 1); Apache Airflow (optional, via Docker) | Airflow does not run natively on Windows; our runner mirrors Airflow concepts (DAG, tasks, retries, logical date) |
-| Storage | SQLite (warehouse + metadata); PostgreSQL optional | Zero-setup, file-based, SQL-compatible |
-| Data validation | Custom rule engine / Pandera or Great Expectations | Declarative data checks |
-| Drift detection | SciPy (KS test), PSI | Proven simple statistical methods |
-| ML | scikit-learn (Isolation Forest, Random Forest) | Lightweight, explainable |
-| LLM (optional) | Ollama + LLaMA 3 (local) | Root-cause explanation from logs, free and offline |
-| Dashboard | Streamlit | Fast Python dashboards |
-| Alerts | Email / Telegram bot | Simple notification |
+| Data processing | pandas, NumPy | Per-batch cleaning and repair |
+| Big data | Apache Spark / PySpark | Profiles the full batch history in one distributed job to train the anomaly detector |
+| Orchestration | Custom lightweight DAG runner | Mirrors Airflow concepts (DAG, tasks, retries, logical date); runs natively on Windows |
+| Storage | SQLite (warehouse + metadata); PostgreSQL as needed | Zero-setup, file-based, SQL-compatible |
+| Data validation | Custom rule engine | Format, range and consistency checks before and after repair |
+| Drift detection | SciPy (KS test, chi-square), PSI | Proven statistical methods |
+| ML | scikit-learn (Isolation Forest, Random Forest) | Batch anomaly detection, ML imputation; lightweight, explainable |
+| Dashboard & visualization | **Power BI Desktop** | Data-quality dashboard, before/after comparison, repair reports (reads exported CSV tables) |
+| Human review | Command-line review tool (`review.py`) | Approve or reject low-confidence repairs |
 | Testing | pytest | Unit and integration tests |
 | Versioning | Git + GitHub | Collaboration |
-| Deployment | Docker / docker-compose | Reproducible environment |
+
+Not used: Apache Kafka (streaming is out of scope), FastAPI/React (replaced by Power BI).
 
 ---
 
@@ -434,33 +444,34 @@ flowchart TD
 | MTTR (Mean Time To Recovery) | Average time from fault to healthy pipeline |
 | Data quality score | % of rows passing validation in the warehouse |
 
-**Experiment:** Run N days of batches with randomly injected faults (known labels) through:
-(a) the baseline pipeline (no self-healing), and (b) the self-healing pipeline. Compare the metrics above.
+**Experiment:** Run batches with injected faults (known ground truth) through:
+(a) a conventional rule-based cleaner (drop duplicates, mean/mode fill, IQR clipping), and (b) AutoHeal. Compare the metrics above plus cell-level accuracy against the clean data. First results are in `docs/Phase2_AI_Diagnosis_Self_Healing.md`.
 
 ---
 
-## 14. Project Timeline (Gantt Chart)
+## 14. Implementation Phases and Timeline
+
+| Phase (presentation) | Scope | Status |
+|---|---|---|
+| **1. Foundation and Data Quality** | Planning, requirements, architecture; base ETL for files, DB and API; schema, statistics and run metadata; fault injection; basic detection and repair | Done |
+| **2. AI Diagnosis and Self-Healing** | Anomaly detection and quality monitoring; diagnosis of likely causes; recovery engine; confidence scoring, verification, rollback, quarantine; repair history | Done |
+| **3. Dashboard, Testing and Evaluation** | Power BI dashboard; integration; fault-scenario, reliability and performance testing; comparison with baseline; report and demo | Next |
 
 ```mermaid
 gantt
-    title AI-Based Self-Healing Data Pipeline: Timeline
+    title AutoHeal: Timeline
     dateFormat  YYYY-MM-DD
-    section Planning
-    Phase 0 - Planning & design         :done, p0, 2026-10-20, 2026-11-05
-    section Build
-    Phase 1 - Base ETL pipeline          :p1, 2026-10-28, 2026-11-25
-    Review 1                             :milestone, 2026-11-30, 0d
-    Phase 2 - Fault injection            :p2, 2026-12-01, 2026-12-15
-    Phase 3 - Monitoring & detection     :p3, 2026-12-15, 2027-01-10
-    Phase 4 - AI diagnosis               :p4, 2027-01-10, 2027-01-31
-    Review 2                             :milestone, 2027-02-05, 0d
-    Phase 5 - Remediation engine         :p5, 2027-02-01, 2027-02-28
-    Phase 6 - Learning & feedback        :p6, 2027-03-01, 2027-03-10
-    Phase 7 - Dashboard & alerts         :p7, 2027-03-01, 2027-03-20
-    section Finish
-    Phase 8 - Testing & evaluation       :p8, 2027-03-20, 2027-04-05
-    Phase 9 - Deployment, report, PPT    :p9, 2027-04-05, 2027-04-25
-    Final review                         :milestone, 2027-04-30, 0d
+    section Phase 1
+    Foundation and data quality           :done, 2026-10-20, 2026-11-25
+    Review 1                              :milestone, 2026-11-30, 0d
+    section Phase 2
+    AI diagnosis and self-healing         :done, 2026-11-25, 2026-12-31
+    Review 2                              :milestone, 2027-02-05, 0d
+    section Phase 3
+    Power BI dashboard                    :2027-01-05, 2027-02-05
+    Testing and evaluation                :2027-02-05, 2027-03-20
+    Report, paper and demo                :2027-03-20, 2027-04-25
+    Final review                          :milestone, 2027-04-30, 0d
 ```
 *(Dates are a proposal; adjust to the college review calendar.)*
 

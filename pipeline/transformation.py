@@ -104,7 +104,7 @@ def daily_summary_df(orders: pd.DataFrame, batch_date: str) -> pd.DataFrame:
 # ---- orchestrator tasks -------------------------------------------------------
 
 def clean_orders(ctx) -> dict:
-    clean, rejected, stats = clean_orders_df(ctx.results["extract_orders"])
+    clean, rejected, stats = clean_orders_df(ctx.results["heal_orders"]["orders"])
     ctx.record(**stats)
     return {"orders": clean, "rejected": rejected}
 

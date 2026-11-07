@@ -19,6 +19,10 @@ class NonRetryableError(PipelineError):
     """An error that retrying will not fix."""
 
 
+class NeedsReviewError(NonRetryableError):
+    """The batch cannot be processed until a human approves a proposed repair."""
+
+
 class SchemaValidationError(NonRetryableError):
     """Incoming data does not match the expected schema."""
 
