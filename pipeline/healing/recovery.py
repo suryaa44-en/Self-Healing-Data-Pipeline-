@@ -8,7 +8,7 @@ import pandas as pd
 from scipy import stats
 
 from pipeline.healing.detection import schema_differences
-from pipeline.quality import _fix_format, _missing, _valid_format
+from pipeline.quality import fix_format, is_missing, is_valid_format
 
 NAME_WEIGHT = 0.4
 VALUE_WEIGHT = 0.6
@@ -27,10 +27,10 @@ def clean_name(name):
 def value_similarity(values, target, reference):
     """How much the values look like the target column: format fit, then distribution
     (numbers, KS test) or category overlap with recent clean data."""
-    present = values[~_missing(values)]
+    present = values[~is_missing(values)]
     if present.empty:
         return 0.0
-    fit = float(_valid_format(present, target).mean())
+    fit = float(is_valid_format(present, target).mean())
     if reference.empty or target not in reference or target in ID_COLUMNS or target == "order_timestamp":
         return round(fit, 4)
     ref = reference[target].dropna()
@@ -131,7 +131,7 @@ def fix_value(col, value, batch_date):
     """Returns (fixed value or None, confidence, what was done)."""
     if col == "order_timestamp":
         return fix_timestamp(value, batch_date)
-    fixed = _fix_format(col, value)
+    fixed = fix_format(col, value)
     if fixed is None:
         return None, 0.0, "unfixable format"
     return fixed, 0.95, "format corrected"

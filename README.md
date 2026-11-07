@@ -43,6 +43,50 @@ python build_baseline.py --start 2026-09-01 --end 2026-09-30 --engine spark
 python review1_report.py --date 2026-09-15   # Review 1 prototype (static dashboard in dashboard/)
 ```
 
+## Project structure (what each file does)
+```
+final year project/
+│
+├── run_pipeline.py      ← run the pipeline for a day / date range
+├── run_experiment.py    ← full Phase 2 demo: AutoHeal vs normal cleaning
+├── review.py            ← approve / reject repairs AutoHeal was unsure about
+├── build_baseline.py    ← study past days (PySpark) and train the "weird day" detector
+├── export_powerbi.py    ← save results as CSV files for Power BI
+├── generate_data.py     ← create the fake shop data
+├── review1_report.py    ← Review 1 demo (numbers for the Review 1 dashboard)
+│
+├── config/pipeline.yaml ← all settings (paths, confidence threshold 0.8, ...)
+│
+├── pipeline/                    ← the main code
+│   ├── ingestion.py             ← 1. READ data (CSV file, database, currency website)
+│   ├── quality.py               ← rules: what correct data looks like, find problems
+│   ├── transformation.py        ← 3. CLEAN and calculate (prices in USD/INR, profit)
+│   ├── loading.py               ← 4. SAVE to the warehouse database
+│   ├── dag.py                   ← the order the steps run in
+│   ├── orchestrator.py          ← runs the steps, retries on failure
+│   ├── metadata.py              ← records every run (the "black box recorder")
+│   ├── datagen.py / faults.py   ← make fake data / break it on purpose for testing
+│   ├── baseline.py              ← "normal cleaning" we compare against
+│   ├── evaluation.py            ← counts right / wrong values against the true data
+│   ├── config.py, db.py, exceptions.py, logging_utils.py  ← small helpers
+│   │
+│   └── healing/                 ← 2. AUTOHEAL: the self-healing part (Phase 2)
+│       ├── engine.py            ← the main loop: find → explain → fix → double-check
+│       ├── detection.py         ← finds near-duplicates, renamed columns, weird days, data changes
+│       ├── diagnosis.py         ← explains WHY each problem happened
+│       ├── imputation.py        ← guesses missing values + how sure it is (Random Forest etc.)
+│       ├── recovery.py          ← fixes renamed columns and badly written dates/values
+│       ├── store.py             ← saves repairs, review queue, learned column names
+│       ├── features.py          ← 8 numbers that describe one day's data
+│       └── spark_features.py    ← the same 8 numbers with PySpark (big data)
+│
+├── tests/       ← automatic checks (run: python -m pytest -q)
+├── docs/        ← reports for each phase + Power BI guide
+├── dashboard/   ← Review 1 dashboard (open the .html in a browser)
+└── references/  ← research papers list
+```
+The run scripts stay in the main folder on purpose: that is how Python finds the `pipeline` folder without extra setup.
+
 ## Outputs
 - `data/warehouse/warehouse.db`: `fact_orders`, `daily_sales_summary`, `quarantine_orders`
 - `data/metadata/metadata.db`: runs, schema snapshots, profiles, batch features, incidents, repair log, review queue, learned schema aliases, quality scores, drift checks

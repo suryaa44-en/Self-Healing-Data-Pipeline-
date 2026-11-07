@@ -5,8 +5,8 @@ replaces that day's partition instead of appending duplicates.
 """
 import pandas as pd
 
-from .db import connect
-from .transformation import ORDER_COLUMNS
+from pipeline.db import connect
+from pipeline.transformation import ORDER_COLUMNS
 
 QUARANTINE_COLUMNS = ["batch_date", "rejected_stage", "reject_reason"] + ORDER_COLUMNS
 

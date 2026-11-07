@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .db import connect
+from pipeline.db import connect
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS pipeline_runs (

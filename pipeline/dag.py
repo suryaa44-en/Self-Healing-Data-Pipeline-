@@ -7,13 +7,13 @@
 """
 import pandas as pd
 
-from .healing.engine import AutoHealEngine
-from .healing.store import HealingStore
-from .ingestion import extract_exchange_rates, extract_orders, extract_products
-from .loading import load_warehouse
-from .metadata import MetadataStore
-from .orchestrator import Pipeline, Task
-from .transformation import build_daily_summary, clean_orders, transform_orders
+from pipeline.healing.engine import AutoHealEngine
+from pipeline.healing.store import HealingStore
+from pipeline.ingestion import extract_exchange_rates, extract_orders, extract_products
+from pipeline.loading import load_warehouse
+from pipeline.metadata import MetadataStore
+from pipeline.orchestrator import Pipeline, Task
+from pipeline.transformation import build_daily_summary, clean_orders, transform_orders
 
 
 def profile_raw_data(ctx) -> dict:

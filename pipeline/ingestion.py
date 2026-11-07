@@ -4,9 +4,9 @@ import json
 import pandas as pd
 import requests
 
-from .db import connect
-from .exceptions import SourceUnavailableError
-from .logging_utils import get_logger
+from pipeline.db import connect
+from pipeline.exceptions import SourceUnavailableError
+from pipeline.logging_utils import get_logger
 
 
 def extract_orders(ctx) -> pd.DataFrame:

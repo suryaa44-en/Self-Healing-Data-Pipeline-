@@ -8,7 +8,7 @@ and loaded into a quarantine table.
 import numpy as np
 import pandas as pd
 
-from .exceptions import SchemaValidationError
+from pipeline.exceptions import SchemaValidationError
 
 ORDER_COLUMNS = ["order_id", "customer_id", "product_id", "quantity", "unit_price", "currency",
                  "order_timestamp", "country", "payment_method", "status"]

@@ -22,7 +22,7 @@ from pipeline.healing.features import batch_features
 from pipeline.healing.imputation import impute
 from pipeline.healing.recovery import fix_value, match_schema
 from pipeline.healing.store import SCHEMA_DRIFT
-from pipeline.quality import (_missing, _outlier_masks, _price_usd, _quantity_fence, _valid_format,
+from pipeline.quality import (is_missing, find_outliers, price_in_usd, quantity_limit, is_valid_format,
                               detect_issues, quality_score)
 from pipeline.transformation import ORDER_COLUMNS
 
@@ -245,7 +245,7 @@ class HealRun:
     def fix_formats(self):
         for col in ORDER_COLUMNS:
             frame = self.df.loc[self.live_rows()]
-            bad = ~_missing(frame[col]) & ~_valid_format(frame[col], col)
+            bad = ~is_missing(frame[col]) & ~is_valid_format(frame[col], col)
             for idx in frame.index[bad]:
                 new, conf, how = fix_value(col, self.df.at[idx, col], self.batch_date)
                 diag = diagnosis.format_cause(col)
@@ -279,8 +279,8 @@ class HealRun:
 
     def fix_outliers(self):
         frame = self.df.loc[self.live_rows()]
-        qty_out, price_out = _outlier_masks(frame, self.list_prices, self.rates)
-        ratio = _price_usd(frame, self.rates) / frame["product_id"].map(self.list_prices)
+        qty_out, price_out = find_outliers(frame, self.list_prices, self.rates)
+        ratio = price_in_usd(frame, self.rates) / frame["product_id"].map(self.list_prices)
 
         for idx in frame.index[price_out]:
             factor, diag = diagnosis.price_outlier_cause(ratio[idx])
@@ -298,9 +298,9 @@ class HealRun:
 
         if not qty_out.any():
             return
-        valid_qty = frame["quantity"].where(_valid_format(frame["quantity"], "quantity"))
+        valid_qty = frame["quantity"].where(is_valid_format(frame["quantity"], "quantity"))
         qty = pd.to_numeric(valid_qty, errors="coerce")
-        fence = int(_quantity_fence(qty[~qty_out].dropna()))
+        fence = int(quantity_limit(qty[~qty_out].dropna()))
         for idx in frame.index[qty_out]:
             diag = diagnosis.quantity_outlier_cause(qty[idx], fence)
             self.set_value(idx, "quantity", OUTLIER, diag, f"cap to {fence} (true value unknown)", str(fence), 0.3)
@@ -310,7 +310,7 @@ class HealRun:
     def fill_missing(self):
         for col in ORDER_COLUMNS:
             frame = self.df.loc[self.live_rows()]
-            miss = _missing(frame[col])
+            miss = is_missing(frame[col])
             if not miss.any():
                 continue
             rows = frame.index[miss]
@@ -345,7 +345,7 @@ class HealRun:
     def fill_timestamps(self, rows, diag):
         """The file is in time order, so a missing time lies between its neighbours."""
         col = "order_timestamp"
-        valid = self.df[col].where(_valid_format(self.df[col], col))
+        valid = self.df[col].where(is_valid_format(self.df[col], col))
         ts = pd.to_datetime(valid, errors="coerce")
         for idx in rows:
             before = ts.loc[:idx].dropna()
@@ -380,7 +380,7 @@ class HealRun:
                     imputed.append(r)
             if len(imputed) < 5:
                 continue
-            valid = self.original[col].where(_valid_format(self.original[col], col))
+            valid = self.original[col].where(is_valid_format(self.original[col], col))
             known = pd.to_numeric(valid, errors="coerce")
             new_values = []
             for r in imputed:
@@ -457,7 +457,7 @@ class HealRun:
     def check_drift(self, healed):
         if self.reference.empty or healed.empty:
             return []
-        current = pd.DataFrame({"unit_price_usd": _price_usd(healed, self.rates),
+        current = pd.DataFrame({"unit_price_usd": price_in_usd(healed, self.rates),
                                 "quantity": pd.to_numeric(healed["quantity"], errors="coerce"),
                                 "country": healed["country"], "payment_method": healed["payment_method"],
                                 "status": healed["status"]})
@@ -482,18 +482,19 @@ class HealRun:
         for key in order:
             g = groups[key]
             d = g["decisions"]
-            most_common = None
-            most_count = 0
+            # pick the diagnosis seen most often for this issue
+            top_diagnosis = None
+            top_count = 0
             for text in g["diagnoses"]:
-                if g["diagnoses"][text] > most_count:
-                    most_common = text
-                    most_count = g["diagnoses"][text]
+                if g["diagnoses"][text] > top_count:
+                    top_diagnosis = text
+                    top_count = g["diagnoses"][text]
             incidents.append({
                 "issue_type": key[0], "column_name": key[1], "affected": g["affected"],
                 "auto_applied": d.get("auto_applied", 0) + d.get("approved", 0),
                 "pending_review": d.get("pending_review", 0),
                 "quarantined": d.get("quarantined", 0) + d.get("rolled_back", 0) + d.get("rejected", 0),
-                "diagnosis": most_common,
+                "diagnosis": top_diagnosis,
             })
 
         incidents = incidents + self.extra_incidents

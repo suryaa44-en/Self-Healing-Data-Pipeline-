@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
-from pipeline.quality import _valid_format
+from pipeline.quality import is_valid_format
 
 NUMERIC = ["unit_price", "quantity"]
 FEATURE_COLUMNS = ["product_id", "currency", "country", "status", "payment_method"]
@@ -114,7 +114,7 @@ def guess(method, col, train, y, rows, list_prices, rates):
 
 def impute(df, col, fill_rows, list_prices, rates, seed=42):
     """Fill df[col] at fill_rows. Returns an Imputation."""
-    known_mask = _valid_format(df[col], col) & ~df.index.isin(fill_rows)
+    known_mask = is_valid_format(df[col], col) & ~df.index.isin(fill_rows)
     known = df[known_mask]
     if col in NUMERIC:
         y = pd.to_numeric(known[col])

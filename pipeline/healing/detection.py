@@ -14,7 +14,7 @@ from scipy import stats
 from sklearn.ensemble import IsolationForest
 
 from pipeline.healing.features import FEATURES
-from pipeline.quality import _valid_format
+from pipeline.quality import is_valid_format
 from pipeline.transformation import ORDER_COLUMNS
 
 NEAR_DUP_FIELDS = ["customer_id", "quantity", "unit_price", "currency"]  # must agree where both have a value
@@ -41,7 +41,7 @@ def is_near_duplicate(cur, prev):
 def find_near_duplicates(df, window_seconds):
     """Orders that repeat an earlier order of the same product within the time window,
     under a new order_id. Returns a table: dup_index, original_index, gap_seconds."""
-    valid_ts = df["order_timestamp"].where(_valid_format(df["order_timestamp"], "order_timestamp"))
+    valid_ts = df["order_timestamp"].where(is_valid_format(df["order_timestamp"], "order_timestamp"))
     ts = pd.to_datetime(valid_ts, errors="coerce")
     usable = df["product_id"].notna() & ts.notna()
     columns = ["product_id", "order_id"] + NEAR_DUP_FIELDS + CONFIRM_FIELDS
@@ -50,7 +50,7 @@ def find_near_duplicates(df, window_seconds):
     work = work.sort_values("ts", kind="stable")
 
     found = []
-    for product, group in work.groupby("product_id", sort=False):
+    for _, group in work.groupby("product_id", sort=False):     # one group per product
         rows = group.reset_index().to_dict("records")   # the "index" key holds the original row index
         for i in range(len(rows)):
             cur = rows[i]

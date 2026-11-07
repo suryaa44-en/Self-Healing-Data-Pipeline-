@@ -17,7 +17,7 @@ import pandas as pd
 from pipeline.config import load_config
 from pipeline.db import connect
 from pipeline.faults import inject_faults
-from pipeline.quality import _price_usd, detect_issues, quality_score, repair
+from pipeline.quality import price_in_usd, detect_issues, quality_score, repair
 
 ISSUE_KEYS = {"Missing Value": "missing", "Duplicate Record": "duplicates",
               "Invalid Format": "invalid", "Outlier": "outliers"}
@@ -26,7 +26,7 @@ PREVIEW_COLUMNS = ["order_id", "customer_id", "product_id", "quantity", "unit_pr
 
 
 def price_histogram(df, rates):
-    usd = _price_usd(df, rates).dropna()
+    usd = price_in_usd(df, rates).dropna()
     counts, _ = np.histogram(usd.clip(upper=PRICE_BINS[-1] + 1), bins=PRICE_BINS + [np.inf])
     return [int(c) for c in counts]
 

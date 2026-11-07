@@ -10,7 +10,7 @@ Each output cell is one of:
 """
 import pandas as pd
 
-from .transformation import ORDER_COLUMNS
+from pipeline.transformation import ORDER_COLUMNS
 
 COMPARE = [c for c in ORDER_COLUMNS if c != "order_id"]
 UNKNOWN = {"unknown", "CUST-00000"}

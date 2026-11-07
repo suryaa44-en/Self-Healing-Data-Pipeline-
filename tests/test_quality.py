@@ -3,7 +3,7 @@ import pytest
 
 from pipeline.datagen import generate_orders_for_day, generate_products
 from pipeline.faults import inject_faults
-from pipeline.quality import _fix_format, detect_issues, quality_score, repair
+from pipeline.quality import fix_format, detect_issues, quality_score, repair
 
 RATES = {"USD": 1.0, "INR": 95.0, "EUR": 0.86, "GBP": 0.74}
 
@@ -54,4 +54,4 @@ def test_repair_leaves_no_issues(data):
     ("order_id", "garbage", None),
 ])
 def test_format_fixes(col, value, expected):
-    assert _fix_format(col, value) == expected
+    assert fix_format(col, value) == expected
