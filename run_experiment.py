@@ -4,7 +4,7 @@
     python run_experiment.py --engine pandas
 
 Steps:
-  1. Reset generated data and create 30 normal days plus 6 scenario days
+  1. Reset generated data and create 180 normal days plus 6 scenario days
   2. Run the pipeline over the normal days (warehouse history for drift checks)
   3. Profile the history and train the batch anomaly detector (PySpark)
   4. Run each scenario day through the self-healing pipeline. Only schema mappings are
@@ -36,7 +36,8 @@ from pipeline.healing.store import SCHEMA_DRIFT, HealingStore
 from pipeline.logging_utils import setup_logging
 from pipeline.transformation import ORDER_COLUMNS
 
-HISTORY_START, HISTORY_DAYS = date(2026, 9, 1), 30
+HISTORY_START = date(2026, 4, 4)
+HISTORY_DAYS = 180             # the anomaly detector was measured best at 180 days of history
 SCENARIO_START = date(2026, 10, 1)
 
 
@@ -101,7 +102,7 @@ def main():
     store = HealingStore(config["paths"]["metadata_db"])
     pipeline = build_pipeline(config, sleep=no_wait)
 
-    print("1. Generating 30 normal days + 6 scenario days")
+    print(f"1. Generating {HISTORY_DAYS} normal days + {len(SCENARIOS)} scenario days")
     generate(config, HISTORY_START, HISTORY_DAYS + len(SCENARIOS))
     scenario_days = prepare_scenarios(config, args.seed)
 

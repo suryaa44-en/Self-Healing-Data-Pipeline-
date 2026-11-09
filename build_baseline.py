@@ -40,7 +40,7 @@ def profile_pandas(files, rates):
 def count_false_alarms(model, features):
     count = 0
     for row in features.to_dict("records"):
-        if model.score(row)["is_anomaly"]:
+        if model.score(row, row["batch_date"])["is_anomaly"]:
             count += 1
     return count
 

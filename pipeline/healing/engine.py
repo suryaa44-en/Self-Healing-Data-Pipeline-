@@ -432,7 +432,7 @@ class HealRun:
 
         anomaly = None
         if self.engine.model is not None:
-            anomaly = self.engine.model.score(features)
+            anomaly = self.engine.model.score(features, self.batch_date)
         drift = self.check_drift(healed)
 
         auto_repairs = 0

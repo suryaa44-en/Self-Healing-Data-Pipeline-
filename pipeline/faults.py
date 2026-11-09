@@ -59,7 +59,9 @@ def inject_faults(orders: pd.DataFrame, seed: int = 7, missing: int = 30, duplic
 def inject_near_duplicates(df: pd.DataFrame, n: int, rng) -> pd.DataFrame:
     """Re-submitted orders: same customer/product/qty/price, new order_id, a few seconds later."""
     df = df.reset_index(drop=True)
-    picks = rng.choice(len(df), n, replace=False)
+    # only copy rows whose date is still readable (other faults may have damaged some)
+    readable = df["order_timestamp"].astype("string").str.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")
+    picks = rng.choice(df.index[readable.fillna(False).astype(bool)], n, replace=False)
     last = int(df["order_id"].str[-5:].astype(int).max())
     copies = df.loc[picks].copy()
     for i, (idx, row) in enumerate(copies.iterrows(), start=1):

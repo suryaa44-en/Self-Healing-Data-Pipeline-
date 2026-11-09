@@ -5,6 +5,7 @@
   * batch anomalies: Isolation Forest + z-scores, trained on normal history
   * data drift: KS test and PSI against recent warehouse data
 """
+from datetime import date
 from pathlib import Path
 
 import joblib
@@ -20,6 +21,8 @@ from pipeline.transformation import ORDER_COLUMNS
 NEAR_DUP_FIELDS = ["customer_id", "quantity", "unit_price", "currency"]  # must agree where both have a value
 CONFIRM_FIELDS = ["country", "payment_method"]  # must also match when the customer is unknown
 Z_LIMIT = 4.0
+MIN_DAYS_FOR_QUANTILE = 100    # enough history to trust a percentile cut-off
+THRESHOLD_QUANTILE = 0.01      # the lowest 1% of normal days set the cut-off
 
 
 # ---- near-duplicates -----------------------------------------------------------------
@@ -81,44 +84,79 @@ def schema_differences(df):
 
 # ---- batch anomaly detection --------------------------------------------------------
 
+def day_type(batch_date):
+    """'weekday', 'weekend', or 'any' when the date is not known."""
+    if batch_date is None:
+        return "any"
+    if date.fromisoformat(str(batch_date)).weekday() >= 5:
+        return "weekend"
+    return "weekday"
+
+
 class BatchAnomalyModel:
     """Two checks on batch features, trained on normal days:
 
-      * Isolation Forest: an unusual combination of features. The threshold is the
-        lowest score seen on normal days, so a batch must be stranger than any normal day.
+      * Isolation Forest: an unusual combination of features. With 100+ days of history
+        a batch is flagged if it scores below the lowest 1% of normal days; with fewer
+        days it must be stranger than any normal day.
       * z-score: one feature far outside its normal range (|z| >= 4).
+
+    Order counts are compared with the same kind of day (weekday or weekend), because
+    weekends are naturally busier and would otherwise hide a drop in orders.
 
     The spread used for z-scores is at least 5% of the mean (and at least 0.001), so a
     feature that hardly changes in history (like the duplicate rate) does not cause alarms.
     """
 
-    def __init__(self, model, mean, spread, threshold, trained_on):
+    def __init__(self, model, mean, spread, threshold, trained_on, typical_rows):
         self.model = model
         self.mean = mean
         self.spread = spread
         self.threshold = threshold
         self.trained_on = trained_on
+        self.typical_rows = typical_rows   # usual order count: overall, weekday, weekend
 
     @staticmethod
     def fit(history, seed=42):
         X = history[FEATURES].astype(float)
+
+        # learn the usual number of orders for weekdays and weekends separately
+        overall = float(X["row_count"].median())
+        typical_rows = {"any": overall, "weekday": overall, "weekend": overall}
+        if "batch_date" in history:
+            types = history["batch_date"].map(day_type)
+            for name in ["weekday", "weekend"]:
+                rows = X.loc[types == name, "row_count"]
+                if len(rows) >= 4:
+                    typical_rows[name] = float(rows.median())
+            X["row_count"] = X["row_count"] * overall / types.map(typical_rows)
+
         model = IsolationForest(n_estimators=300, random_state=seed)
         model.fit(X)
         scores = model.score_samples(X)
         mean = X.mean()
         floor = np.maximum(0.05 * mean.abs(), 1e-3)
         spread = np.maximum(X.std(ddof=0), floor)
-        threshold = float(scores.min()) - 0.01
-        return BatchAnomalyModel(model, mean, spread, threshold, len(X))
+        if len(X) >= MIN_DAYS_FOR_QUANTILE:
+            threshold = float(np.quantile(scores, THRESHOLD_QUANTILE))
+        else:
+            threshold = float(scores.min()) - 0.01     # few days: only stranger than any normal day
+        return BatchAnomalyModel(model, mean, spread, threshold, len(X), typical_rows)
 
-    def zscores(self, features):
+    def adjusted(self, features, batch_date):
+        """The features as numbers, with the order count put on a same-day-type scale."""
         x = pd.Series(features)[FEATURES].astype(float)
+        x["row_count"] = x["row_count"] * self.typical_rows["any"] / self.typical_rows[day_type(batch_date)]
+        return x
+
+    def zscores(self, features, batch_date=None):
+        x = self.adjusted(features, batch_date)
         return ((x - self.mean) / self.spread).round(2)
 
-    def score(self, features):
-        x = pd.DataFrame([features])[FEATURES].astype(float)
+    def score(self, features, batch_date=None):
+        x = pd.DataFrame([self.adjusted(features, batch_date)])[FEATURES]
         score = float(self.model.score_samples(x)[0])
-        z = self.zscores(features)
+        z = self.zscores(features, batch_date)
         unusual = z[z.abs() >= Z_LIMIT].abs().sort_values(ascending=False)
 
         by_forest = score < self.threshold

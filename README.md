@@ -18,7 +18,7 @@ Monitor → Detect → Diagnose → Repair (if confident) → Verify → Learn
 | 3. Dashboard, Testing and Evaluation | Power BI dashboard, integration, larger evaluation against baseline, report and demo | Next: [Power BI guide](docs/PowerBI_Dashboard_Guide.md) |
 
 ## Headline result (Phase 2 experiment, 6 fault scenarios)
-AutoHeal wrote **0 incorrect values** in every scenario; the conventional rule-based cleaner wrote 39–113 per day and failed outright when source columns were renamed. AutoHeal held about 3% of rows for human review when it could not be confident. No false alarms on 30 normal days.
+AutoHeal wrote **0 incorrect values** in every scenario; the conventional rule-based cleaner wrote 39–113 per day and failed outright when source columns were renamed. AutoHeal held about 3% of rows for human review when it could not be confident. No false alarms on 200 new normal days in the anomaly detector benchmark.
 
 ## Tech stack
 Python · pandas · NumPy · **PySpark** (history profiling) · SQLite · scikit-learn (Isolation Forest, Random Forest) · SciPy (KS, chi-square) · **Power BI** (dashboard) · pytest · Git/GitHub

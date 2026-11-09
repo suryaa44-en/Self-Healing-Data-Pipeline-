@@ -21,7 +21,7 @@ Status: **complete and tested (44 tests passing, plus 1 optional Spark test).**
 | Extreme outlier | Contextual anomaly: price compared with the product's catalogue price | Price ~100x catalogue = decimal-shift error, **corrected**; impossible quantity, **held for review** (true value unknowable); no known cause, **quarantined** |
 | Schema drift | Missing / new / renamed columns | **Adaptive schema mapping** by name similarity (40%) + value similarity (60%: format fit, distribution KS test, category overlap) |
 | Data drift | PSI and KS test against the last 7 days in the warehouse | Flag and alert; data kept as received (a real change is not an error) |
-| Batch anomaly | Isolation Forest + z-score check on 8 batch features, trained on 30 normal days profiled with **PySpark** | Flag and alert, with the unusual features named |
+| Batch anomaly | Isolation Forest + z-score check on 8 batch features, trained on 180 normal days profiled with **PySpark** | Flag and alert, with the unusual features named |
 | Low confidence | Confidence below 0.8 | **Human approval** through the review queue (`review.py`) |
 
 ---
@@ -71,7 +71,7 @@ When a reviewer approves a column mapping (e.g. `client_ref -> customer_id`), it
 
 ## 5. Experiment results
 
-`python run_experiment.py` builds 30 normal days, trains the detector, then runs 6 fault scenarios through AutoHeal and through a **conventional rule-based cleaner** (drop duplicates, mean/mode fill, IQR clipping, no schema adaptation). Both outputs are scored cell by cell against the known clean data.
+`python run_experiment.py` builds 180 normal days, trains the detector, then runs 6 fault scenarios through AutoHeal and through a **conventional rule-based cleaner** (drop duplicates, mean/mode fill, IQR clipping, no schema adaptation). Both outputs are scored cell by cell against the known clean data.
 
 | Day | Scenario | Quality before → after | AutoHeal wrong cells | Baseline wrong cells | AutoHeal held for review | Detected as |
 |---|---|---|---|---|---|---|
@@ -84,10 +84,10 @@ When a reviewer approves a column mapping (e.g. `client_ref -> customer_id`), it
 
 - **Accuracy:** AutoHeal wrote **no incorrect values** in any scenario. The rule-based baseline wrote 39–113 incorrect values per day and could not process renamed columns at all.
 - **Cost of caution:** AutoHeal holds about 3% of rows for human review when it cannot be sure (e.g. a missing quantity, which is random per order and cannot be predicted).
-- **False alarms:** none of the 30 normal days triggered an anomaly, a near-duplicate or a review item.
+- **False alarms:** none of 200 new normal days triggered an anomaly in the detector benchmark.
 
 ### Limitations (stated honestly)
-- **Isolation Forest is not the main detector here.** It flagged only 1 of the 5 abnormal days on its own; the z-score check flagged the rest. With only 30 training days and one feature changing at a time, simple statistics outperform it. More history and more varied faults are needed for the ML model to add value.
+- **The detector needed more than extra data.** With 30 training days the Isolation Forest caught few faults alone. Adding days without other changes made it worse. Training on 180 days, comparing order counts with the same kind of day (weekday or weekend) and using a 1% cut-off raised its solo detection on 50 test days per fault to 100% mixed faults, 98% outliers, 90% lost orders and 28% price rises, with 0 false alarms on 200 new normal days. Price rises are still mainly caught by the z-score check and drift tests.
 - **Synthetic data.** The data and faults are generated, which is what makes cell-level ground truth possible. Results on real data will differ.
 - **Simulated reviewer.** In the experiment only schema mappings are approved, by a simulated reviewer, to demonstrate learning. Row-level reviews are left pending.
 
