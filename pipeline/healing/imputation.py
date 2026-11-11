@@ -39,11 +39,15 @@ def count_hits(col, guesses, truth):
     return guesses == truth
 
 
+MAX_CATEGORIES = 50   # columns with more different values (like product_id) are left out of the
+                      # random forest - they make it slow, and "group_by_product_id" already covers them
+
+
 def make_features(df, col):
     """One-hot encode the other columns so the random forest can use them."""
     columns = []
     for c in FEATURE_COLUMNS:
-        if c != col and c in df:
+        if c != col and c in df and df[c].nunique() <= MAX_CATEGORIES:
             columns.append(c)
     text = df[columns].astype(object).fillna("missing").astype(str)
     return pd.get_dummies(text, dtype=float)

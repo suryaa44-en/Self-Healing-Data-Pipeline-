@@ -41,6 +41,7 @@ python generate_data.py --start 2026-09-01 --days 30
 python run_pipeline.py --start 2026-09-01 --end 2026-09-30
 python build_baseline.py --start 2026-09-01 --end 2026-09-30 --engine spark
 python review1_report.py --date 2026-09-15   # Review 1 prototype (static dashboard in dashboard/)
+python test_real_data.py --xlsx "Online Retail.xlsx"   # test on real data (UCI Online Retail, 513k orders)
 ```
 
 ## Project structure (what each file does)

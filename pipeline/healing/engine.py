@@ -113,9 +113,13 @@ class HealRun:
     # ---- small helpers ------------------------------------------------------------------
 
     def order_id(self, idx):
+        # look it up in the original table: rows removed as duplicates are still there
+        table = self.df
+        if self.original is not None:
+            table = self.original
         value = None
-        if "order_id" in self.df:
-            value = self.df.at[idx, "order_id"]
+        if "order_id" in table and idx in table.index:
+            value = table.at[idx, "order_id"]
         text = to_text(value)
         if text is None:
             return "row-" + str(idx + 1)
@@ -230,6 +234,9 @@ class HealRun:
                                          "diagnosis": f"New column '{col}' is not in the expected schema; ignored"})
         self.df = self.df.rename(columns=mapping)[ORDER_COLUMNS].reset_index(drop=True)
         self.original = self.df.copy()
+        # the "too many items" limit, worked out once from the incoming batch and used by every check
+        valid_qty = self.original["quantity"].where(is_valid_format(self.original["quantity"], "quantity"))
+        self.qty_limit = quantity_limit(pd.to_numeric(valid_qty, errors="coerce").dropna())
 
     # ---- step 2: exact duplicates ------------------------------------------------------------
 
@@ -279,7 +286,7 @@ class HealRun:
 
     def fix_outliers(self):
         frame = self.df.loc[self.live_rows()]
-        qty_out, price_out = find_outliers(frame, self.list_prices, self.rates)
+        qty_out, price_out = find_outliers(frame, self.list_prices, self.rates, self.qty_limit)
         ratio = price_in_usd(frame, self.rates) / frame["product_id"].map(self.list_prices)
 
         for idx in frame.index[price_out]:
@@ -372,6 +379,8 @@ class HealRun:
     # ---- step 7: verify ----------------------------------------------------------------------
 
     def verify(self):
+        failed = {}   # row index -> reason; all are rolled back together at the end
+
         # a) imputed numbers must look like real numbers
         for col in ["unit_price", "quantity"]:
             imputed = []
@@ -388,25 +397,36 @@ class HealRun:
             values = pd.to_numeric(pd.Series(new_values), errors="coerce")
             if abs(values.mean() - known.mean()) > 3 * known.std():
                 for r in imputed:
-                    self.rollback(r["row_no"] - 1, "rolled back: implausible imputed " + col)
+                    if r["row_no"] - 1 not in failed:
+                        failed[r["row_no"] - 1] = "rolled back: implausible imputed " + col
 
         # b) run every check again on what is left
         excluded = list(self.quarantine.keys()) + list(self.held.keys())
         active = self.df.loc[self.df.index.difference(excluded)]
-        issues = detect_issues(active, self.list_prices, self.rates)
+        issues = detect_issues(active, self.list_prices, self.rates, self.qty_limit)
         for i in range(len(issues)):
-            row = issues["row"].iloc[i]
-            reason = "failed verification: " + issues["issue_type"].iloc[i] + " in " + issues["column"].iloc[i]
-            self.rollback(row - 1, reason)
+            idx = issues["row"].iloc[i] - 1
+            if idx not in failed:
+                failed[idx] = "failed verification: " + issues["issue_type"].iloc[i] + " in " + issues["column"].iloc[i]
 
-    def rollback(self, idx, reason):
-        """Put the row back to its original values and quarantine it."""
-        if idx not in self.df.index:
+        self.rollback(failed)
+
+    def rollback(self, failed):
+        """failed: {row index: reason}. Put those rows back to their original values and quarantine them."""
+        rows = []
+        for idx in failed:
+            if idx in self.df.index:
+                rows.append(idx)
+        if len(rows) == 0:
             return
-        self.df.loc[idx] = self.original.loc[idx]
-        self.add_quarantine(idx, reason)
+        self.df.loc[rows] = self.original.loc[rows]      # all rows in one step
+        for idx in rows:
+            self.add_quarantine(idx, failed[idx])
+        row_numbers = set()
+        for idx in rows:
+            row_numbers.add(idx + 1)
         for r in self.repairs:
-            if r["row_no"] == idx + 1 and r["decision"] in APPLIED:
+            if r["row_no"] in row_numbers and r["decision"] in APPLIED:
                 r["decision"] = "rolled_back"
 
     # ---- run all steps ----------------------------------------------------------------------
@@ -414,7 +434,7 @@ class HealRun:
     def execute(self):
         self.fix_schema()
         features = batch_features(self.original, self.rates)
-        issues_before = detect_issues(self.original, self.list_prices, self.rates)
+        issues_before = detect_issues(self.original, self.list_prices, self.rates, self.qty_limit)
         score_before = quality_score(self.original, issues_before)
 
         self.remove_duplicates()
@@ -428,7 +448,7 @@ class HealRun:
 
         excluded = list(self.quarantine.keys()) + list(self.held.keys())
         healed = self.df.loc[self.df.index.difference(excluded)]
-        score_after = quality_score(healed, detect_issues(healed, self.list_prices, self.rates))
+        score_after = quality_score(healed, detect_issues(healed, self.list_prices, self.rates, self.qty_limit))
 
         anomaly = None
         if self.engine.model is not None:
@@ -511,19 +531,22 @@ class HealRun:
 
     def quarantine_table(self):
         """Quarantined rows (original values) and held rows (current values), with reasons."""
-        parts = []
+        quarantined_rows = []
         for idx in self.quarantine:
             if idx in self.original.index:
-                row = self.original.loc[[idx]].copy()
-                row["reject_reason"] = self.quarantine[idx]
-                row["rejected_stage"] = "heal"
-                parts.append(row)
+                quarantined_rows.append(idx)
+        held_rows = []
         for idx in self.held:
             if idx not in self.quarantine and idx in self.df.index:
-                row = self.df.loc[[idx]].copy()
-                row["reject_reason"] = self.held[idx]
-                row["rejected_stage"] = "pending_review"
-                parts.append(row)
-        if len(parts) == 0:
+                held_rows.append(idx)
+
+        # take all rows at once (much faster than one row at a time)
+        part1 = self.original.loc[quarantined_rows].copy()
+        part1["reject_reason"] = [self.quarantine[i] for i in quarantined_rows]
+        part1["rejected_stage"] = "heal"
+        part2 = self.df.loc[held_rows].copy()
+        part2["reject_reason"] = [self.held[i] for i in held_rows]
+        part2["rejected_stage"] = "pending_review"
+        if len(part1) == 0 and len(part2) == 0:
             return pd.DataFrame(columns=ORDER_COLUMNS + ["reject_reason", "rejected_stage"])
-        return pd.concat(parts).sort_index().reset_index(drop=True)
+        return pd.concat([part1, part2]).sort_index().reset_index(drop=True)

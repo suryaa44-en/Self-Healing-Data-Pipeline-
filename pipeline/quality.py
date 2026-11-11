@@ -21,7 +21,7 @@ CURRENCIES = sorted(set(COUNTRY_CURRENCY.values()))
 FORMATS = {
     "order_id": r"ORD-\d{8}-\d{5}",
     "customer_id": r"CUST-\d{5}",
-    "product_id": r"P\d{3}",
+    "product_id": r"P\d{3,4}",                            # P001 ... P9999
     "quantity": r"\d+",                                   # whole number
     "unit_price": r"\d+(\.\d+)?",                         # number, maybe with decimals
     "currency": "|".join(CURRENCIES),                     # one of USD / INR / EUR / GBP
@@ -33,7 +33,7 @@ FORMATS = {
 UNREPAIRABLE = ["order_id", "product_id"]   # if these are missing we cannot guess them
 UNKNOWN_CUSTOMER = "CUST-00000"
 PRICE_RATIO_LIMIT = 3.0   # a price more than 3x (or less than 1/3) the catalogue price is an outlier
-QUANTITY_IQR_K = 3.0      # a quantity above Q3 + 3 * IQR is an outlier
+QUANTITY_IQR_K = 1.5      # a quantity above Q3 + 1.5 * IQR (on a log scale) is an outlier (Tukey's rule)
 
 MISSING = "Missing Value"
 DUPLICATE = "Duplicate Record"
@@ -61,17 +61,22 @@ def price_in_usd(df, rates):
 
 
 def quantity_limit(qty):
-    """Highest normal quantity: Q3 + 3 * (Q3 - Q1)."""
-    q1 = qty.quantile(0.25)
-    q3 = qty.quantile(0.75)
-    return q3 + QUANTITY_IQR_K * (q3 - q1)
+    """Highest normal quantity. Order sizes grow by multiplying (1, 6, 12, 24, 48 ...), so the
+    spread is measured on a log scale: limit = exp(Q3 + 1.5 * IQR) of log(quantity)."""
+    logs = np.log(qty[qty > 0])
+    q1 = logs.quantile(0.25)
+    q3 = logs.quantile(0.75)
+    return float(np.exp(q3 + QUANTITY_IQR_K * (q3 - q1)))
 
 
-def find_outliers(df, list_prices, rates):
-    """Returns two True/False columns: quantity too big, price far from the catalogue price."""
+def find_outliers(df, list_prices, rates, qty_limit=None):
+    """Returns two True/False columns: quantity too big, price far from the catalogue price.
+    qty_limit: use this limit instead of working it out from df (so a re-check uses the same limit)."""
     valid_qty = df["quantity"].where(is_valid_format(df["quantity"], "quantity"))
     qty = pd.to_numeric(valid_qty, errors="coerce")
-    qty_out = qty > quantity_limit(qty.dropna())
+    if qty_limit is None:
+        qty_limit = quantity_limit(qty.dropna())
+    qty_out = qty > qty_limit
 
     ratio = price_in_usd(df, rates) / df["product_id"].map(list_prices)   # 1.0 = exactly catalogue price
     price_out = (ratio > PRICE_RATIO_LIMIT) | (ratio < 1 / PRICE_RATIO_LIMIT)
@@ -90,7 +95,7 @@ def add_issues(found, df, mask, col, issue):
         found.append({"row": int(idx) + 1, "column": col, "issue_type": issue, "original_value": value})
 
 
-def detect_issues(df, list_prices, rates):
+def detect_issues(df, list_prices, rates, qty_limit=None):
     """A table with one row per problem: row number, column, issue type, original value."""
     found = []
     for col in ORDER_COLUMNS:
@@ -98,7 +103,7 @@ def detect_issues(df, list_prices, rates):
         add_issues(found, df, empty, col, MISSING)
         add_issues(found, df, ~empty & ~is_valid_format(df[col], col), col, INVALID)
     add_issues(found, df, df.duplicated(keep="first"), "(entire row)", DUPLICATE)
-    qty_out, price_out = find_outliers(df, list_prices, rates)
+    qty_out, price_out = find_outliers(df, list_prices, rates, qty_limit)
     add_issues(found, df, qty_out, "quantity", OUTLIER)
     add_issues(found, df, price_out, "unit_price", OUTLIER)
     issues = pd.DataFrame(found, columns=["row", "column", "issue_type", "original_value"])
@@ -125,6 +130,9 @@ def fix_format(col, value):
     """Rewrite a badly written value in the correct format. Returns None if not possible."""
     v = str(value).strip()
     fixed = None
+    # a negative quantity or price is not a writing mistake (e.g. a stock adjustment), so don't "fix" it
+    if (col == "quantity" or col == "unit_price") and v.startswith("-"):
+        return None
     if col == "currency":
         fixed = re.sub("[^A-Za-z]", "", v).upper()            # " inr$" -> "INR"
     elif col == "country":

@@ -50,11 +50,18 @@ def find_near_duplicates(df, window_seconds):
     columns = ["product_id", "order_id"] + NEAR_DUP_FIELDS + CONFIRM_FIELDS
     work = df.loc[usable, columns].copy()
     work["ts"] = ts[usable]
-    work = work.sort_values("ts", kind="stable")
+    work = work.sort_values("ts", kind="stable").reset_index()   # "index" column = original row number
+
+    # put the rows of each product together (in time order), converting the table only once
+    by_product = {}
+    for record in work.to_dict("records"):
+        product = record["product_id"]
+        if product not in by_product:
+            by_product[product] = []
+        by_product[product].append(record)
 
     found = []
-    for _, group in work.groupby("product_id", sort=False):     # one group per product
-        rows = group.reset_index().to_dict("records")   # the "index" key holds the original row index
+    for rows in by_product.values():
         for i in range(len(rows)):
             cur = rows[i]
             j = i - 1

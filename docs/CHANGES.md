@@ -1,5 +1,15 @@
 # AutoHeal: Change Notes
 
+## 2026-11-12: Tested on real data, faster and more accurate
+
+Full details: [Improvements_and_Real_Data_Results.md](Improvements_and_Real_Data_Results.md)
+
+- Tested on the UCI Online Retail dataset: 513,530 real orders over 305 days
+- One full year now cleans in 59 seconds, about 49× faster than before (about 48 minutes)
+- Fixed 4 problems found by real data: crash on triple copies, negative numbers "fixed", normal wholesale sizes called too big, re-check stricter than the first check
+- On real data, AutoHeal wrote 49 wrong values; normal cleaning wrote 4,845
+- All 44 tests pass; fake-data demo results unchanged
+
 ## 2026-11-09: Better bad-day detection
 
 ### What changed

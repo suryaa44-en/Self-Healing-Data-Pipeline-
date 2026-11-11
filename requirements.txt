@@ -6,4 +6,5 @@ scikit-learn>=1.5
 scipy>=1.13
 pyspark>=4.0      # needs Java 17+; only for build_baseline/run_experiment --engine spark
 pyarrow>=18.0     # faster pandas <-> Spark transfer
+openpyxl>=3.1     # only to read the real dataset's Excel file the first time
 pytest>=8.0
