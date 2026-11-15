@@ -43,6 +43,22 @@ healing:
   drift_psi_threshold: 0.2
   drift_ks_pvalue: 0.001
 
+# Last pipeline step: rewrite the CSV tables in powerbi_dir after every run,
+# so Power BI only needs a Refresh to show the new day.
+powerbi:
+  auto_export: true
+
+# Pipeline step: retrain the "bad day" detector by itself from the days already run.
+learning:
+  auto_retrain: true
+  retrain_every_days: 7
+  history_days: 180       # measured best (see docs/CHANGES.md, 2026-11-09)
+  min_days: 14            # wait for this many good days before the first training
+
+# run_pipeline.py --watch: how often to look for new order files
+watch:
+  check_every_seconds: 60
+
 generator:
   seed: 42
   num_products: 50

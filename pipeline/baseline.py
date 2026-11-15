@@ -1,13 +1,13 @@
-"""Conventional rule-based cleaning: the baseline AutoHeal is compared against (Objective 6).
+"""Normal rule-based cleaning: what AutoHeal is compared against.
 
-Typical fixed rules found in hand-written ETL scripts:
-  * reject the batch if expected columns are missing (no schema adaptation)
-  * drop exact duplicate rows
-  * coerce numbers and dates; anything unparseable becomes missing
-  * fill missing numbers with the column mean, missing text with the column mode
-  * clip numeric outliers to the IQR fences (Q1 - 1.5*IQR, Q3 + 1.5*IQR)
-  * drop rows without an order_id or timestamp
-No confidence, no verification, no human review.
+These are the usual fixed rules found in hand-written cleaning scripts:
+  * stop if an expected column is missing (it cannot handle renamed columns)
+  * remove exact duplicate rows
+  * turn numbers and dates into numbers and dates; anything unreadable becomes empty
+  * fill empty numbers with the column average, empty text with the most common value
+  * clip extreme numbers to the IQR limits (Q1 - 1.5*IQR, Q3 + 1.5*IQR)
+  * drop rows without an order ID or time
+No confidence score, no double-check, no human review.
 """
 import pandas as pd
 
@@ -15,12 +15,17 @@ from pipeline.exceptions import SchemaValidationError
 from pipeline.transformation import ORDER_COLUMNS
 
 NUMERIC = ["quantity", "unit_price"]
+TEXT = ["customer_id", "product_id", "currency", "country", "payment_method", "status"]
 
 
-def rule_based_clean(raw: pd.DataFrame) -> pd.DataFrame:
-    missing = [c for c in ORDER_COLUMNS if c not in raw.columns]
+def rule_based_clean(raw):
+    missing = []
+    for c in ORDER_COLUMNS:
+        if c not in raw.columns:
+            missing.append(c)
     if missing:
         raise SchemaValidationError(f"Baseline cannot process batch: missing columns {missing}", missing)
+
     df = raw[ORDER_COLUMNS].drop_duplicates().copy()
     for col in ORDER_COLUMNS:
         df[col] = df[col].astype("string").str.strip()
@@ -31,10 +36,11 @@ def rule_based_clean(raw: pd.DataFrame) -> pd.DataFrame:
 
     for col in NUMERIC:
         df[col] = df[col].fillna(df[col].mean())
-        q1, q3 = df[col].quantile([0.25, 0.75])
+        q1 = df[col].quantile(0.25)
+        q3 = df[col].quantile(0.75)
         df[col] = df[col].clip(q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1))
     df["quantity"] = df["quantity"].round().astype(int)
     df["unit_price"] = df["unit_price"].round(2)
-    for col in ["customer_id", "product_id", "currency", "country", "payment_method", "status"]:
+    for col in TEXT:
         df[col] = df[col].fillna(df[col].mode().iloc[0])
     return df.reset_index(drop=True)

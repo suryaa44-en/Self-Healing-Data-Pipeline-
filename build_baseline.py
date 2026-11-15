@@ -64,6 +64,7 @@ def build(config, start, end, engine):
     else:
         features = profile_pandas(files, rates)
     model = BatchAnomalyModel.fit(features)
+    model.trained_until = end.isoformat()   # lets the pipeline know when to retrain next
     model.save(config["paths"]["anomaly_model"])
     HealingStore(config["paths"]["metadata_db"]).save_history_features(features)
     return features, model

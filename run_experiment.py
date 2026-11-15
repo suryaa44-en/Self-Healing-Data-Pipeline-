@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from build_baseline import build, count_false_alarms
-from export_powerbi import export
+from pipeline.powerbi import export_tables
 from pipeline.baseline import rule_based_clean
 from pipeline.config import load_config
 from pipeline.dag import build_pipeline
@@ -97,6 +97,8 @@ def main():
     args = parser.parse_args()
 
     config = load_config()
+    config["powerbi"]["auto_export"] = False   # 186 runs: export once at the end instead of after every run
+    config["learning"]["auto_retrain"] = False # the experiment trains the detector itself in step 3 (with Spark)
     reset(config)
     setup_logging(config["paths"]["log_dir"]).setLevel(logging.ERROR)
     store = HealingStore(config["paths"]["metadata_db"])
@@ -166,7 +168,7 @@ def main():
 
     results = pd.DataFrame(rows)
     out = config["paths"]["powerbi_dir"]
-    files = export(config)
+    files = export_tables(config)
     results.to_csv(out / "method_comparison.csv", index=False)
 
     pd.set_option("display.width", 220, "display.max_columns", 30)

@@ -26,6 +26,16 @@ def test_full_run_loads_warehouse_and_metadata(generated):
     assert json.loads(rate)["rate_source"] == "default"  # API unreachable in tests -> fallback
 
 
+def test_run_updates_powerbi_tables(generated):
+    import pandas as pd
+    build_pipeline(generated, sleep=lambda s: None).run("2026-09-01", generated)
+    out = generated["paths"]["powerbi_dir"]
+    runs = pd.read_csv(out / "pipeline_runs.csv")
+    assert list(runs["status"]) == ["success"]          # the run that wrote the file shows as finished
+    orders = pd.read_csv(out / "fact_orders.csv")
+    assert len(orders) == warehouse_count(generated, "SELECT COUNT(*) FROM fact_orders")
+
+
 def test_rerun_is_idempotent(generated):
     pipeline = build_pipeline(generated, sleep=lambda s: None)
     pipeline.run("2026-09-01", generated)

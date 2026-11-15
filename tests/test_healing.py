@@ -144,6 +144,19 @@ def test_reviewer_decisions_apply_on_rerun(engine, products):
     assert rejected["rejected_stage"] == "heal" and "rejected" in rejected["reject_reason"]
 
 
+def test_approved_quantity_cap_is_kept(engine, products):
+    """A cap a person approved must reach the output, not be undone by the double-check."""
+    dirty = clean_day(products)
+    dirty.at[20, "quantity"] = "999"
+    engine.heal(dirty, DAY, RATES)
+    pending = engine.store.pending(DAY)
+    engine.store.decide(pending["id"].tolist(), "approved")
+    second = engine.heal(dirty, DAY, RATES)
+    kept = second.orders[second.orders["order_id"] == dirty.at[20, "order_id"]]
+    assert len(kept) == 1
+    assert str(kept["quantity"].iloc[0]) == str(pending["proposed_value"].iloc[0])
+
+
 def test_schema_mapping_review_then_learned(engine, products):
     dirty = clean_day(products).rename(columns={"unit_price": "price", "customer_id": "client_ref"})
     with pytest.raises(NeedsReviewError):

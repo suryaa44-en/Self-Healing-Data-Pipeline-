@@ -308,6 +308,8 @@ class HealRun:
         valid_qty = frame["quantity"].where(is_valid_format(frame["quantity"], "quantity"))
         qty = pd.to_numeric(valid_qty, errors="coerce")
         fence = int(quantity_limit(qty[~qty_out].dropna()))
+        # never cap above the limit the double-check uses, or the fix would fail its own check
+        fence = min(fence, int(self.qty_limit))
         for idx in frame.index[qty_out]:
             diag = diagnosis.quantity_outlier_cause(qty[idx], fence)
             self.set_value(idx, "quantity", OUTLIER, diag, f"cap to {fence} (true value unknown)", str(fence), 0.3)
@@ -400,12 +402,19 @@ class HealRun:
                     if r["row_no"] - 1 not in failed:
                         failed[r["row_no"] - 1] = "rolled back: implausible imputed " + col
 
-        # b) run every check again on what is left
+        # b) run every check again on what is left.
+        #    A value a person approved is kept: their decision beats the automatic check.
+        human_ok = set()
+        for r in self.repairs:
+            if r["decision"] == "approved" and r["row_no"] is not None:   # column renames have no row
+                human_ok.add((r["row_no"] - 1, r["column_name"]))
         excluded = list(self.quarantine.keys()) + list(self.held.keys())
         active = self.df.loc[self.df.index.difference(excluded)]
         issues = detect_issues(active, self.list_prices, self.rates, self.qty_limit)
         for i in range(len(issues)):
             idx = issues["row"].iloc[i] - 1
+            if (idx, issues["column"].iloc[i]) in human_ok:
+                continue
             if idx not in failed:
                 failed[idx] = "failed verification: " + issues["issue_type"].iloc[i] + " in " + issues["column"].iloc[i]
 

@@ -1,21 +1,20 @@
-"""Synthetic e-commerce data generator.
+"""Make realistic fake shop data.
 
-Produces:
-  * a product catalogue in a SQLite "source system" database
-  * one orders CSV per day (orders_YYYY-MM-DD.csv)
+Creates:
+  * a product list in a small SQLite database (the "source system")
+  * one orders CSV file per day (orders_YYYY-MM-DD.csv)
 
-Normal data deliberately contains a little real-world dirt (a few missing
-payment methods and duplicate rows) so the cleaning step has work to do.
-Seeds are derived from (seed, day) so every day is reproducible on its own.
+Normal days already contain a little real-world mess (a few missing payment methods
+and duplicate rows), so cleaning has something to do. Each day uses its own random
+seed, so every day can be rebuilt exactly.
 """
 import sqlite3
-from datetime import date, datetime, timedelta
-from pathlib import Path
+from datetime import datetime, timedelta
 
 import numpy as np
 import pandas as pd
 
-CATEGORIES = {  # category -> (min, max) list price in USD
+CATEGORIES = {  # category -> (lowest, highest) list price in USD
     "Electronics": (50, 900),
     "Books": (5, 40),
     "Clothing": (10, 120),
@@ -29,69 +28,86 @@ PAYMENT_METHODS = ["card", "upi", "netbanking", "wallet", "cod"]
 STATUSES = ["completed", "cancelled", "returned"]
 STATUS_WEIGHTS = [0.90, 0.06, 0.04]
 
-MISSING_PAYMENT_RATE = 0.005
-DUPLICATE_ROW_RATE = 0.002
+MISSING_PAYMENT_RATE = 0.005   # 0.5% of orders have no payment method
+DUPLICATE_ROW_RATE = 0.002     # 0.2% of rows are duplicated
 
 
-def generate_products(num_products: int, seed: int) -> pd.DataFrame:
+def generate_products(num_products, seed):
     rng = np.random.default_rng(seed)
-    categories = list(CATEGORIES)
+    categories = list(CATEGORIES.keys())
     rows = []
     for i in range(1, num_products + 1):
         category = categories[(i - 1) % len(categories)]
         low, high = CATEGORIES[category]
         list_price = round(float(rng.uniform(low, high)), 2)
-        rows.append({
-            "product_id": f"P{i:03d}",
-            "product_name": f"{category} Item {i}",
-            "category": category,
-            "list_price_usd": list_price,
-            "cost_price_usd": round(list_price * float(rng.uniform(0.55, 0.80)), 2),
-        })
+        cost_price = round(list_price * float(rng.uniform(0.55, 0.80)), 2)
+        rows.append({"product_id": f"P{i:03d}", "product_name": f"{category} Item {i}", "category": category,
+                     "list_price_usd": list_price, "cost_price_usd": cost_price})
     return pd.DataFrame(rows)
 
 
-def generate_orders_for_day(day: date, products: pd.DataFrame, rates: dict, seed: int,
-                            base_orders: int) -> pd.DataFrame:
+def generate_orders_for_day(day, products, rates, seed, base_orders):
+    """One day of orders. Random draws happen in a fixed order so the same day is always the same."""
     rng = np.random.default_rng([seed, day.toordinal()])
-    weekend_boost = 1.3 if day.weekday() >= 5 else 1.0
-    n = int(rng.poisson(base_orders * weekend_boost))
+    if day.weekday() >= 5:
+        n = int(rng.poisson(base_orders * 1.3))     # weekends are 30% busier
+    else:
+        n = int(rng.poisson(base_orders))
 
     product_idx = rng.integers(0, len(products), n)
     countries = rng.choice(COUNTRIES, n, p=COUNTRY_WEIGHTS)
-    currencies = np.array([COUNTRY_CURRENCY[c] for c in countries])
-    fx = np.array([rates[c] for c in currencies])
+    currencies = []
+    exchange = []
+    for c in countries:
+        currencies.append(COUNTRY_CURRENCY[c])
+        exchange.append(rates[COUNTRY_CURRENCY[c]])
     discount = rng.uniform(0.90, 1.05, n)
-    unit_price = np.round(products["list_price_usd"].to_numpy()[product_idx] * fx * discount, 2)
+    unit_price = np.round(products["list_price_usd"].to_numpy()[product_idx] * np.array(exchange) * discount, 2)
     seconds = np.sort(rng.integers(0, 24 * 3600, n))
+    customers = rng.integers(1, 5000, n)
+    quantities = rng.choice([1, 1, 1, 2, 2, 3, 4, 5], n)
+    payments = rng.choice(PAYMENT_METHODS, n).astype(object)
+    statuses = rng.choice(STATUSES, n, p=STATUS_WEIGHTS)
+
     start = datetime.combine(day, datetime.min.time())
+    order_ids = []
+    customer_ids = []
+    timestamps = []
+    for i in range(n):
+        order_ids.append(f"ORD-{day:%Y%m%d}-{i + 1:05d}")
+        customer_ids.append(f"CUST-{customers[i]:05d}")
+        timestamps.append((start + timedelta(seconds=int(seconds[i]))).isoformat())
 
     orders = pd.DataFrame({
-        "order_id": [f"ORD-{day:%Y%m%d}-{i:05d}" for i in range(1, n + 1)],
-        "customer_id": [f"CUST-{c:05d}" for c in rng.integers(1, 5000, n)],
+        "order_id": order_ids,
+        "customer_id": customer_ids,
         "product_id": products["product_id"].to_numpy()[product_idx],
-        "quantity": rng.choice([1, 1, 1, 2, 2, 3, 4, 5], n),
+        "quantity": quantities,
         "unit_price": unit_price,
         "currency": currencies,
-        "order_timestamp": [(start + timedelta(seconds=int(s))).isoformat() for s in seconds],
+        "order_timestamp": timestamps,
         "country": countries,
-        "payment_method": rng.choice(PAYMENT_METHODS, n).astype(object),
-        "status": rng.choice(STATUSES, n, p=STATUS_WEIGHTS),
+        "payment_method": payments,
+        "status": statuses,
     })
 
+    # a little real-world mess
     missing = rng.random(n) < MISSING_PAYMENT_RATE
     orders.loc[missing, "payment_method"] = None
     dupes = orders.sample(n=max(1, int(n * DUPLICATE_ROW_RATE)), random_state=int(rng.integers(1 << 31)))
     return pd.concat([orders, dupes]).sort_values("order_timestamp", kind="stable").reset_index(drop=True)
 
 
-def write_products_db(products: pd.DataFrame, db_path: Path) -> None:
+def write_products_db(products, db_path):
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(db_path) as conn:
-        products.to_sql("products", conn, if_exists="replace", index=False)
+    conn = sqlite3.connect(db_path)
+    products.to_sql("products", conn, if_exists="replace", index=False)
+    conn.commit()
+    conn.close()
 
 
-def generate(config: dict, start: date, days: int) -> list[Path]:
+def generate(config, start, days):
+    """Write the product database and `days` order files from `start`. Returns the file paths."""
     gen = config["generator"]
     paths = config["paths"]
     products = generate_products(gen["num_products"], gen["seed"])

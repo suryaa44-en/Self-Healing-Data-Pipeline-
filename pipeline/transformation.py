@@ -1,9 +1,8 @@
-"""Validate, clean and enrich orders.
+"""Clean and enrich orders (the steps after AutoHeal).
 
-The *_df functions are pure (DataFrame in, DataFrame out) so they can be unit
-tested; the task wrappers at the bottom connect them to the orchestrator.
-Bad rows are never silently dropped: they are returned with a reject_reason
-and loaded into a quarantine table.
+The *_df functions take a table and return a table (easy to test). The task
+functions at the bottom connect them to the pipeline. Bad rows are never thrown
+away silently: they get a reject_reason and go to the quarantine table.
 """
 import numpy as np
 import pandas as pd
@@ -21,59 +20,73 @@ FACT_COLUMNS = ["batch_date", "order_id", "customer_id", "product_id", "product_
                 "payment_method", "status", "fx_rate_source"]
 
 
-def _flag(reason: pd.Series, mask: pd.Series, label: str) -> None:
-    """Set reason=label where mask is true and no earlier reason was set."""
-    reason.loc[mask.fillna(False).astype(bool) & reason.isna()] = label
+def flag(reason, mask, label):
+    """Write `label` into `reason` where mask is True and no reason was given yet."""
+    mask = mask.fillna(False).astype(bool)
+    reason.loc[mask & reason.isna()] = label
 
 
-def clean_orders_df(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
-    missing = set(ORDER_COLUMNS) - set(raw.columns)
-    extra = set(raw.columns) - set(ORDER_COLUMNS)
+def clean_orders_df(raw):
+    """Returns (clean rows, rejected rows, stats)."""
+    missing = []
+    for c in ORDER_COLUMNS:
+        if c not in raw.columns:
+            missing.append(c)
+    extra = []
+    for c in raw.columns:
+        if c not in ORDER_COLUMNS:
+            extra.append(c)
     if missing:
         raise SchemaValidationError(f"Orders data is missing columns {sorted(missing)}"
                                     f" (unexpected columns: {sorted(extra)})", missing, extra)
 
+    # 1. remove exact copies
     df = raw[ORDER_COLUMNS].drop_duplicates().copy()
     exact_duplicates = len(raw) - len(df)
 
+    # 2. turn text into numbers and dates (anything unreadable becomes empty)
     df["quantity"] = pd.to_numeric(df["quantity"], errors="coerce")
     df["unit_price"] = pd.to_numeric(df["unit_price"], errors="coerce")
     df["order_timestamp"] = pd.to_datetime(df["order_timestamp"], errors="coerce")
+
+    # 3. tidy text: remove spaces, fix upper/lower case
     for col in TEXT_COLUMNS:
         df[col] = df[col].astype("string").str.strip().replace("", pd.NA)
     df["currency"] = df["currency"].str.upper()
     df["payment_method"] = df["payment_method"].str.lower().fillna("unknown")
     df["status"] = df["status"].str.lower()
 
+    # 4. give every bad row a reason (the first reason found wins)
     reason = pd.Series(pd.NA, index=df.index, dtype="string")
-    _flag(reason, df[KEY_FIELDS].isna().any(axis=1), "missing_key_field")
-    _flag(reason, df["order_id"].duplicated(keep="first"), "duplicate_order_id")
-    _flag(reason, (df["quantity"] <= 0) | (df["quantity"] % 1 != 0), "invalid_quantity")
-    _flag(reason, df["unit_price"] <= 0, "invalid_price")
+    flag(reason, df[KEY_FIELDS].isna().any(axis=1), "missing_key_field")
+    flag(reason, df["order_id"].duplicated(keep="first"), "duplicate_order_id")
+    flag(reason, (df["quantity"] <= 0) | (df["quantity"] % 1 != 0), "invalid_quantity")
+    flag(reason, df["unit_price"] <= 0, "invalid_price")
 
     clean = df[reason.isna()].copy()
     clean["quantity"] = clean["quantity"].astype(int)
-    rejected = df[reason.notna()].assign(reject_reason=reason[reason.notna()], rejected_stage="clean")
+    rejected = df[reason.notna()].copy()
+    rejected["reject_reason"] = reason[reason.notna()]
+    rejected["rejected_stage"] = "clean"
     stats = {"rows_in": len(raw), "exact_duplicates_removed": exact_duplicates,
              "rows_rejected": len(rejected), "rows_out": len(clean),
              "unexpected_columns": sorted(extra)}
     return clean, rejected, stats
 
 
-def enrich_orders_df(orders: pd.DataFrame, products: pd.DataFrame, rates_info: dict,
-                     batch_date: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Join product details and convert prices to USD/INR. Rates are 1 USD = x."""
+def enrich_orders_df(orders, products, rates_info, batch_date):
+    """Add product details and convert prices to USD and INR. Rates are 1 USD = x."""
     rates = rates_info["rates"]
     merged = orders.merge(products, on="product_id", how="left", indicator=True)
 
     reason = pd.Series(pd.NA, index=merged.index, dtype="string")
-    _flag(reason, merged["_merge"] == "left_only", "unknown_product")
-    _flag(reason, ~merged["currency"].isin(list(rates)), "unsupported_currency")
+    flag(reason, merged["_merge"] == "left_only", "unknown_product")
+    flag(reason, ~merged["currency"].isin(list(rates.keys())), "unsupported_currency")
     merged = merged.drop(columns="_merge")
 
     ok = merged[reason.isna()].copy()
-    fx = ok["currency"].map(rates).astype(float)
-    ok["unit_price_usd"] = (ok["unit_price"] / fx).round(4)
+    rate = ok["currency"].map(rates).astype(float)
+    ok["unit_price_usd"] = (ok["unit_price"] / rate).round(4)
     ok["revenue_usd"] = (ok["quantity"] * ok["unit_price_usd"]).round(2)
     ok["revenue_inr"] = (ok["revenue_usd"] * rates.get("INR", np.nan)).round(2)
     ok["cost_usd"] = (ok["quantity"] * ok["cost_price_usd"]).round(2)
@@ -83,33 +96,35 @@ def enrich_orders_df(orders: pd.DataFrame, products: pd.DataFrame, rates_info: d
     ok["batch_date"] = batch_date
     ok["fx_rate_source"] = rates_info["source"]
 
-    rejected = merged[reason.notna()][ORDER_COLUMNS].assign(
-        reject_reason=reason[reason.notna()], rejected_stage="transform")
+    rejected = merged[reason.notna()][ORDER_COLUMNS].copy()
+    rejected["reject_reason"] = reason[reason.notna()]
+    rejected["rejected_stage"] = "transform"
     return ok[FACT_COLUMNS].reset_index(drop=True), rejected
 
 
-def daily_summary_df(orders: pd.DataFrame, batch_date: str) -> pd.DataFrame:
+def daily_summary_df(orders, batch_date):
+    """Totals per date, category and country (completed orders only)."""
     completed = orders[orders["status"] == "completed"]
-    summary = completed.groupby(["order_date", "category", "country"], as_index=False).agg(
-        orders=("order_id", "nunique"),
-        units=("quantity", "sum"),
-        revenue_usd=("revenue_usd", "sum"),
-        profit_usd=("profit_usd", "sum"),
-    )
-    summary[["revenue_usd", "profit_usd"]] = summary[["revenue_usd", "profit_usd"]].round(2)
+    groups = completed.groupby(["order_date", "category", "country"], as_index=False)
+    summary = groups.agg(orders=("order_id", "nunique"),       # number of different orders
+                         units=("quantity", "sum"),
+                         revenue_usd=("revenue_usd", "sum"),
+                         profit_usd=("profit_usd", "sum"))
+    summary["revenue_usd"] = summary["revenue_usd"].round(2)
+    summary["profit_usd"] = summary["profit_usd"].round(2)
     summary.insert(0, "batch_date", batch_date)
     return summary
 
 
-# ---- orchestrator tasks -------------------------------------------------------
+# ---- pipeline tasks ----------------------------------------------------------------------
 
-def clean_orders(ctx) -> dict:
+def clean_orders(ctx):
     clean, rejected, stats = clean_orders_df(ctx.results["heal_orders"]["orders"])
     ctx.record(**stats)
     return {"orders": clean, "rejected": rejected}
 
 
-def transform_orders(ctx) -> dict:
+def transform_orders(ctx):
     cleaned = ctx.results["clean_orders"]["orders"]
     enriched, rejected = enrich_orders_df(cleaned, ctx.results["extract_products"],
                                           ctx.results["extract_exchange_rates"], ctx.batch_date)
@@ -117,7 +132,7 @@ def transform_orders(ctx) -> dict:
     return {"orders": enriched, "rejected": rejected}
 
 
-def build_daily_summary(ctx) -> pd.DataFrame:
+def build_daily_summary(ctx):
     orders = ctx.results["transform_orders"]["orders"]
     summary = daily_summary_df(orders, ctx.batch_date)
     ctx.record(rows_in=len(orders), rows_out=len(summary))

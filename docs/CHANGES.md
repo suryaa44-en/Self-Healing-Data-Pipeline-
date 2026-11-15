@@ -1,5 +1,37 @@
 # AutoHeal: Change Notes
 
+## 2026-11-15: Whole project connected as one pipeline
+
+| Was a manual step | Now |
+|---|---|
+| Start each run by hand with a date | `run_pipeline.py --new` runs every day that has a file and no run yet; `--watch` keeps checking for new files and runs them by itself |
+| Train the bad-day detector with `build_baseline.py` | New pipeline step `update_anomaly_model` (`pipeline/healing/retrain.py`) retrains it every 7 days from the days already run, leaving out days flagged as bad |
+| After approving a repair in `review.py`, re-run the day by hand | `review.py` re-runs the affected days straight away, so the decision reaches the warehouse and Power BI |
+| Export Power BI tables by hand | Pipeline step `update_powerbi` (below) |
+
+Bug found while testing the review loop on real data:
+- A quantity cap AutoHeal proposed (3000 → 498) was above the limit its own double-check uses, so even after a person approved it the order was undone and set aside. Fixed in two ways: the cap never goes above the double-check limit, and a value a person approved is never undone by the automatic check.
+
+Tests: 48 pass (3 new: detector trains itself, `--new` finds only un-run files, an approved cap is kept).
+
+## 2026-11-15: Power BI connected to the pipeline
+
+- New last pipeline step `update_powerbi` (`pipeline/powerbi.py`): after every successful run it rewrites the CSV tables Power BI reads. Power BI only needs **Refresh**.
+- Can be switched off with `powerbi: auto_export: false` in the settings. `run_experiment.py` switches it off and exports once at the end, so the 186-day demo stays fast.
+- `export_powerbi.py` still works for a manual re-export.
+- New test: a run writes the Power BI files and shows itself as finished. 45 tests pass.
+- Checked on 14 real days: the step ran after all 12 good days (0.4–0.6 s each); the 2 Saturdays with no file stopped before it. Total 36 s (was 29 s without the step).
+
+## 2026-11-15: Finished and fully tested
+
+Full results: [Final_Test_Report.md](Final_Test_Report.md)
+
+- Rewrote the remaining older files in plain style (no type hints, no one-line tricks); same results
+- New `--config` option on `run_pipeline.py` and `export_powerbi.py`
+- New `prepare_real_data.py` and `config/uci_small.yaml`: run the full pipeline on real data
+- Connection check passed: 14 real days through every step in 29 seconds; every order accounted for
+- 44 tests pass; fake-data demo and full-year real test give the same results as before
+
 ## 2026-11-12: Tested on real data, faster and more accurate
 
 Full details: [Improvements_and_Real_Data_Results.md](Improvements_and_Real_Data_Results.md)

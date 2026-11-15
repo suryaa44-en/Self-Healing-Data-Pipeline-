@@ -1,4 +1,4 @@
-"""Extract tasks: read the three sources for one batch date."""
+"""Read the three data sources for one day (the "extract" step)."""
 import json
 
 import pandas as pd
@@ -9,16 +9,18 @@ from pipeline.exceptions import SourceUnavailableError
 from pipeline.logging_utils import get_logger
 
 
-def extract_orders(ctx) -> pd.DataFrame:
+def extract_orders(ctx):
+    """Read the day's orders CSV file, everything as text (so AutoHeal sees values exactly as received)."""
     path = ctx.config["paths"]["raw_orders_dir"] / f"orders_{ctx.batch_date}.csv"
     if not path.exists():
         raise SourceUnavailableError(f"Orders file not found: {path.name}")
-    orders = pd.read_csv(path, dtype=str)  # as text, so the healer sees values exactly as received
+    orders = pd.read_csv(path, dtype=str)
     ctx.record(rows_out=len(orders), source_file=path.name)
     return orders
 
 
-def extract_products(ctx) -> pd.DataFrame:
+def extract_products(ctx):
+    """Read the product list from the products database."""
     db_path = ctx.config["paths"]["products_db"]
     if not db_path.exists():
         raise SourceUnavailableError(f"Products database not found: {db_path.name}")
@@ -29,33 +31,41 @@ def extract_products(ctx) -> pd.DataFrame:
     return products
 
 
-def extract_exchange_rates(ctx) -> dict:
-    """Fetch the day's rates from the API; fall back to cache, then to configured defaults.
-
-    The fallback keeps the pipeline usable offline. The rate_source stat is
-    stored in metadata so later phases can detect stale rates.
-    """
+def extract_exchange_rates(ctx):
+    """Get the day's exchange rates from the website. If it is down, use the saved copy;
+    if there is no saved copy, use the default rates from the config file.
+    The source used ("api", "cache" or "default") is recorded."""
     api = ctx.config["api"]
     base = api["base_currency"]
     cache_path = ctx.config["paths"]["rates_cache"]
-    cache = json.loads(cache_path.read_text()) if cache_path.exists() else {}
+    cache = {}
+    if cache_path.exists():
+        cache = json.loads(cache_path.read_text())
 
     try:
-        resp = requests.get(f"{api['exchange_rates_url'].rstrip('/')}/{ctx.batch_date}",
-                            params={"from": base, "to": ",".join(api["symbols"])},
-                            timeout=api["timeout_seconds"])
-        resp.raise_for_status()
-        rates, source = resp.json()["rates"], "api"
+        url = api["exchange_rates_url"].rstrip("/") + "/" + ctx.batch_date
+        params = {"from": base, "to": ",".join(api["symbols"])}
+        response = requests.get(url, params=params, timeout=api["timeout_seconds"])
+        response.raise_for_status()
+        rates = response.json()["rates"]
+        source = "api"
+        # save a copy for days when the website is down
         cache[ctx.batch_date] = rates
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(json.dumps(cache, indent=2, sort_keys=True))
     except (requests.RequestException, KeyError, ValueError) as exc:
         get_logger().warning("[extract_exchange_rates] API unavailable (%s); using fallback", exc)
         if ctx.batch_date in cache:
-            rates, source = cache[ctx.batch_date], "cache"
+            rates = cache[ctx.batch_date]
+            source = "cache"
         else:
-            rates, source = {k: v for k, v in ctx.config["default_rates"].items() if k != base}, "default"
+            rates = {}
+            for currency in ctx.config["default_rates"]:
+                if currency != base:
+                    rates[currency] = ctx.config["default_rates"][currency]
+            source = "default"
 
-    rates = {**rates, base: 1.0}
+    rates = dict(rates)
+    rates[base] = 1.0         # 1 USD = 1 USD
     ctx.record(rows_out=len(rates), rate_source=source)
     return {"base": base, "rates": rates, "source": source}

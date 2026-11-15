@@ -1,0 +1,62 @@
+# Settings for running the full pipeline on a small slice of REAL data
+# (UCI Online Retail, a UK online shop). Create the data first with:
+#     python prepare_real_data.py --start 2011-11-01 --days 14
+# then:
+#     python run_pipeline.py --config config/uci_small.yaml --start 2011-11-01 --end 2011-11-14
+# All paths are relative to the project folder. Everything goes into data/uci_small/.
+
+pipeline_name: uci_online_retail_small
+
+paths:
+  raw_orders_dir: data/uci_small/raw/orders
+  products_db: data/uci_small/raw/source_products.db
+  rates_cache: data/uci_small/raw/exchange_rates_cache.json
+  warehouse_db: data/uci_small/warehouse/warehouse.db
+  metadata_db: data/uci_small/metadata/metadata.db
+  log_dir: logs
+  anomaly_model: data/uci_small/models/batch_anomaly.joblib
+  truth_dir: data/uci_small/truth
+  powerbi_dir: data/uci_small/powerbi
+
+api:
+  exchange_rates_url: https://api.frankfurter.dev/v1
+  base_currency: USD
+  symbols: [INR, EUR, GBP]
+  timeout_seconds: 10
+
+# Used if the exchange-rate website is down (about the 2011 rates, 1 USD = x)
+default_rates:
+  USD: 1.0
+  GBP: 0.62
+  EUR: 0.72
+  INR: 45.0
+
+orchestration:
+  extract_retries: 3
+  retry_base_delay_seconds: 1.0
+
+healing:
+  enabled: true
+  auto_apply_confidence: 0.8
+  critical_columns: [quantity, unit_price, currency, country, order_timestamp, status]
+  near_duplicate_seconds: 120
+  reference_days: 7
+  drift_psi_threshold: 0.2
+  drift_ks_pvalue: 0.001
+
+powerbi:
+  auto_export: true   # pipeline step: update the Power BI tables after every run
+
+learning:             # pipeline step: retrain the "bad day" detector by itself
+  auto_retrain: true
+  retrain_every_days: 7
+  history_days: 180
+  min_days: 10        # only 12 shop days in this small slice
+
+watch:
+  check_every_seconds: 60
+
+generator:          # not used for real data, kept so the settings file has the same layout
+  seed: 42
+  num_products: 50
+  base_orders_per_day: 500

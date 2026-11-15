@@ -10,6 +10,18 @@ Monitor → Detect → Diagnose → Repair (if confident) → Verify → Learn
                                   └─ otherwise → human review
 ```
 
+The whole project is one connected pipeline. Nothing has to be started by hand:
+
+```
+new orders file arrives ──► run_pipeline.py --watch notices it
+        │
+        ▼
+read sources → AutoHeal → clean → transform → save to warehouse ─┬─► update Power BI tables
+                  │                                              └─► retrain the bad-day detector (weekly)
+                  └─ unsure? → review queue → person approves in review.py → that day re-runs by itself
+```
+Power BI reads the `data/powerbi/` folder, so it only needs **Refresh**.
+
 ## Phases (as in the review presentation)
 | Phase | Scope | Status |
 |---|---|---|
@@ -31,17 +43,24 @@ pip install -r requirements.txt   # PySpark needs Java 17+
 
 python run_experiment.py          # full Phase 2 demo: history, Spark profiling, 6 scenarios, comparison
 python review.py list             # repairs waiting for a human
-python export_powerbi.py          # CSV tables for Power BI -> data/powerbi/
-python -m pytest -q               # 44 tests
+python export_powerbi.py          # re-export Power BI tables by hand (the pipeline already does it every run)
+python -m pytest -q               # 48 tests
 ```
 
 Other commands:
 ```bash
 python generate_data.py --start 2026-09-01 --days 30
 python run_pipeline.py --start 2026-09-01 --end 2026-09-30
+python run_pipeline.py --new         # run every day that has a file but has not been run yet
+python run_pipeline.py --watch       # keep running: picks up each new file by itself (Ctrl+C to stop)
 python build_baseline.py --start 2026-09-01 --end 2026-09-30 --engine spark
 python review1_report.py --date 2026-09-15   # Review 1 prototype (static dashboard in dashboard/)
 python test_real_data.py --xlsx "Online Retail.xlsx"   # test on real data (UCI Online Retail, 513k orders)
+
+# full pipeline on 2 weeks of real data
+python prepare_real_data.py --start 2011-11-01 --days 14
+python run_pipeline.py --config config/uci_small.yaml --start 2011-11-01 --end 2011-11-14
+python export_powerbi.py --config config/uci_small.yaml
 ```
 
 ## Project structure (what each file does)
@@ -50,19 +69,24 @@ final year project/
 │
 ├── run_pipeline.py      ← run the pipeline for a day / date range
 ├── run_experiment.py    ← full Phase 2 demo: AutoHeal vs normal cleaning
-├── review.py            ← approve / reject repairs AutoHeal was unsure about
-├── build_baseline.py    ← study past days (PySpark) and train the "weird day" detector
+├── review.py            ← approve / reject repairs AutoHeal was unsure about (re-runs that day by itself)
+├── build_baseline.py    ← study past days with PySpark and train the "weird day" detector in one go
+│                          (optional: the pipeline also retrains it by itself every week)
 ├── export_powerbi.py    ← save results as CSV files for Power BI
 ├── generate_data.py     ← create the fake shop data
 ├── review1_report.py    ← Review 1 demo (numbers for the Review 1 dashboard)
+├── test_real_data.py    ← test on a full year of real shop data
+├── prepare_real_data.py ← make a small slice of real data for the full pipeline
 │
 ├── config/pipeline.yaml ← all settings (paths, confidence threshold 0.8, ...)
+├── config/uci_small.yaml← settings for running on the small real dataset
 │
 ├── pipeline/                    ← the main code
 │   ├── ingestion.py             ← 1. READ data (CSV file, database, currency website)
 │   ├── quality.py               ← rules: what correct data looks like, find problems
 │   ├── transformation.py        ← 3. CLEAN and calculate (prices in USD/INR, profit)
 │   ├── loading.py               ← 4. SAVE to the warehouse database
+│   ├── powerbi.py               ← 5. last step: update the Power BI tables after every run
 │   ├── dag.py                   ← the order the steps run in
 │   ├── orchestrator.py          ← runs the steps, retries on failure
 │   ├── metadata.py              ← records every run (the "black box recorder")
@@ -78,6 +102,7 @@ final year project/
 │       ├── imputation.py        ← guesses missing values + how sure it is (Random Forest etc.)
 │       ├── recovery.py          ← fixes renamed columns and badly written dates/values
 │       ├── store.py             ← saves repairs, review queue, learned column names
+│       ├── retrain.py           ← pipeline step: retrains the "weird day" detector by itself
 │       ├── features.py          ← 8 numbers that describe one day's data
 │       └── spark_features.py    ← the same 8 numbers with PySpark (big data)
 │
