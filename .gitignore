@@ -226,3 +226,7 @@ references/*.pdf
 references/*.zip
 dashboard/powerbi/
 dashboard/ai/
+
+# The report stays on our own computers
+docs/AutoHeal_IEEE_Paper*
+~$*
