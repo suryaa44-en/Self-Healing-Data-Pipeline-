@@ -3,41 +3,99 @@
 Final year project, CSE (Big Data Analytics), SRM Institute of Science and Technology, Tiruchirappalli.
 Team: Surya V, Tilak R, Pragatheesh S. Guide: Dr Satheesh Kumar B.
 
-A data pipeline that detects data-quality problems, diagnoses their causes, repairs them with a confidence score, sends uncertain repairs to a human, verifies every repair, and keeps a full record for evaluation and learning.
+Shops receive order data every day, and that data is often damaged: missing values, the same order twice, wrong prices, renamed columns. Normally a person has to find and fix this. **AutoHeal does it by itself**, asks a person only when it is unsure, and shows the result in Power BI.
+
+**Contents:** [How it works](#how-it-works) · [Example](#a-small-example) · [Who decides what](#who-decides-what) · [Dashboards](#the-two-dashboards) · [Results](#headline-result-20-random-seeds-6-fault-scenarios) · [Limits](#known-limits) · [Quick start](#quick-start) · [Files](#project-structure-what-each-file-does)
+
+## How it works
 
 ```
-Monitor → Detect → Diagnose → Repair (if confident) → Verify → Learn
-                                  └─ otherwise → human review
-```
-
-The whole project is one connected pipeline. Nothing has to be started by hand:
-
-```
-new orders file arrives ──► run_pipeline.py --watch notices it
+ new orders file in data/raw/orders      (run_pipeline.py --watch notices it)
         │
-        ▼
-read sources → AutoHeal → clean → transform → save to warehouse ─┬─► update Power BI tables
-                  │                                              └─► retrain the bad-day detector (weekly)
-                  └─ unsure? → review queue → person approves in review.py → that day re-runs by itself
+ 1. READ       orders file, product database, currency rates from a website
+        │
+ 2. FIND       missing values, duplicates, bad formats, strange prices, renamed columns, strange days
+        │
+ 3. EXPLAIN    work out why it happened
+        │
+ 4. FIX        80% sure or more?  ── yes ──► fix it automatically
+        │                         └─ no ───► a person approves or rejects it (review.py),
+        │                                    then that day runs again by itself
+ 5. CHECK      check every repair again; undo it and set the order aside if it looks wrong
+        │
+ 6. PREPARE    convert currencies, work out profit, daily totals
+        │
+ 7. SAVE       SQL database (SQLite)
+        │
+        ├──► 8. DASHBOARDS   renew the Power BI data; press Refresh to see it
+        └──► 9. LEARN        once a week, learn again what a normal day looks like
 ```
-The first run also builds the Power BI dashboard (`dashboard/powerbi/AutoHeal.pbip`). Power BI reads the `data/powerbi/` folder, so after each run it only needs **Refresh**.
+
+It is one connected pipeline: after the file arrives, every step runs by itself. Every run and every repair is recorded, so you can always see what was changed and why.
+
+## A small example
+
+| Problem in the file | What AutoHeal does |
+|---|---|
+| The same order arrives twice | 100% sure: removes the copy |
+| An order has no payment method | Writes "unknown" instead of inventing one |
+| Column `quantity` is suddenly called `qty` | Recognises it, and remembers the new name |
+| A UK order is priced in rupees | Not sure which one is wrong: asks a person |
+
+## Who decides what
+
+| Decision | Made by |
+|---|---|
+| What counts as a mistake | Rules, plus an Isolation Forest model for strange days |
+| What to fill in for a missing value | Rules, or a Random Forest model trained on the shop's own data |
+| Unsure cases | A person |
+| Charts on the AutoHeal dashboard | A fixed list, written by us |
+| Charts on the AI dashboard | A local AI model (Ollama). Our code checks its choices |
+| The numbers on every chart | Power BI. The AI never calculates |
+
+## The two dashboards
+
+**1. AutoHeal dashboard:** what was found, what was fixed, and how good AutoHeal is. Six pages, built by the first pipeline run. [Guide](docs/PowerBI_Dashboard_Guide.md)
+
+**2. AI dashboard:** for **any** CSV file. A free AI model that runs on your own computer reads a summary of the columns and suggests questions and charts. Our code throws out suggestions that make no sense, then builds the dashboard. [Guide](docs/AI_Dashboard_Guide.md)
+
+```
+any CSV ──► summary of the columns ──► Ollama suggests questions + charts ──► our code checks them ──► Power BI
+```
+
+Made from the clean orders of the pipeline:
+
+![AI dashboard of the clean sales](docs/images/ai_dashboard_sales.png)
+
+Made from a dataset it had never seen (medical insurance costs):
+
+![AI dashboard of insurance data](docs/images/ai_dashboard_insurance.png)
 
 ## Phases (as in the review presentation)
 | Phase | Scope | Status |
 |---|---|---|
 | 1. Foundation and Data Quality | Planning, ETL from files/DB/API, metadata, fault injection, basic detection and repair | Done: [Phase 0 plan](docs/Phase0_Project_Plan.md), [Phase 1 report](docs/Phase1_Base_Pipeline.md) |
 | 2. AI Diagnosis and Self-Healing | Anomaly and drift detection, diagnosis, recovery engine, confidence scoring, verification, rollback, quarantine, review, repair history | Done: [Phase 2 report](docs/Phase2_AI_Diagnosis_Self_Healing.md) |
-| 3. Dashboard, Testing and Evaluation | Power BI dashboard, integration, larger evaluation against baseline, report and demo | In progress: evaluation done ([report](docs/Evaluation_Report.md)); dashboard built automatically ([Power BI guide](docs/PowerBI_Dashboard_Guide.md)); report and demo left |
+| 3. Dashboard, Testing and Evaluation | Power BI dashboard, integration, larger evaluation against baseline, report and demo | In progress: evaluation done ([report](docs/Evaluation_Report.md)); both dashboards done ([AutoHeal](docs/PowerBI_Dashboard_Guide.md), [AI](docs/AI_Dashboard_Guide.md)); report and demo left |
 
 ## Headline result (20 random seeds, 6 fault scenarios)
 AutoHeal found **99.96%** of the injected faults, fixed **70%** of them with no person, and only **0.08%** of its automatic repairs were wrong. It wrote 0.03 wrong values per damaged day; the conventional rule-based cleaner wrote 79, and failed outright when source columns were renamed. AutoHeal held 1.6% of rows for human review.
 
-Known limits: it does not notice wrong prices or quantities that look normal, and it needs at least 4 past festivals before it can judge a festival day. Details: [evaluation report](docs/Evaluation_Report.md).
+Details: [evaluation report](docs/Evaluation_Report.md).
+
+## Known limits
+- It does not notice wrong prices or quantities that look normal.
+- It needs at least 4 past festivals before it can judge a festival day.
+- AutoHeal repairs only shop orders. Any other dataset gets an AI dashboard, but is not repaired.
+- The AI model is ready-made, not trained by us. Its questions make sense, but the wording is not always perfect.
+- Power BI Desktop does not reload by itself: press **Refresh** after a run.
 
 ## Tech stack
-Python · pandas · NumPy · **PySpark** (history profiling) · SQLite · scikit-learn (Isolation Forest, Random Forest) · SciPy (KS, chi-square) · **Power BI** (dashboard) · pytest · Git/GitHub
+Python · pandas · NumPy · **PySpark** (history profiling) · SQLite · scikit-learn (Isolation Forest, Random Forest) · SciPy (KS, chi-square) · **Power BI** (dashboard) · **Ollama** (local AI that chooses charts) · pytest · Git/GitHub
 
 ## Quick start
+Needs Python 3.13. Also: Java 17+ for the Spark parts, Power BI Desktop (free, Windows) to see the dashboards, and [Ollama](https://ollama.com) with `ollama pull qwen3.5:4b` for the AI dashboard. Without Ollama, simple rules choose the charts.
+
 ```bash
 python -m venv .venv
 .venv\Scripts\activate            # Linux/Mac: source .venv/bin/activate
@@ -48,7 +106,8 @@ python evaluate.py                # full evaluation: 20 seeds, all metrics (5-7 
 python review.py list             # repairs waiting for a human
 python export_powerbi.py          # re-export Power BI tables by hand (the pipeline already does it every run)
 python build_dashboard.py --open  # rebuild the Power BI dashboard and open it
-python -m pytest -q               # 67 tests
+python ai_dashboard.py data.csv --open   # any CSV file: a local AI chooses the charts (docs/AI_Dashboard_Guide.md)
+python -m pytest -q               # 76 tests
 ```
 
 Other commands:
@@ -79,6 +138,7 @@ final year project/
 │                          (optional: the pipeline also retrains it by itself every week)
 ├── export_powerbi.py    ← save results as CSV files for Power BI
 ├── build_dashboard.py   ← build the Power BI dashboard again (the pipeline builds it the first time)
+├── ai_dashboard.py      ← make a dashboard for ANY CSV file; a local AI (Ollama) chooses the charts
 ├── generate_data.py     ← create the fake shop data
 ├── review1_report.py    ← Review 1 demo (numbers for the Review 1 dashboard)
 ├── test_real_data.py    ← test on a full year of real shop data
@@ -92,9 +152,12 @@ final year project/
 │   ├── quality.py               ← rules: what correct data looks like, find problems
 │   ├── transformation.py        ← 3. CLEAN and calculate (prices in USD/INR, profit)
 │   ├── loading.py               ← 4. SAVE to the warehouse database
-│   ├── powerbi.py               ← 5. last step: update the Power BI tables after every run
+│   ├── powerbi.py               ← 5. UPDATE the Power BI tables and dashboards after every run
 │   ├── dashboard_design.py      ← WHAT is on the dashboard: pages, charts, formulas
 │   ├── dashboard.py             ← writes that design as Power BI project files
+│   ├── ai_questions.py          ← asks the AI for questions and charts, and checks its answers
+│   ├── ai_dashboard.py          ← reads any CSV file and turns the chosen charts into a dashboard
+│   ├── ollama.py                ← talks to Ollama, the AI program on this computer
 │   ├── dag.py                   ← the order the steps run in
 │   ├── orchestrator.py          ← runs the steps, retries on failure
 │   ├── metadata.py              ← records every run (the "black box recorder")
@@ -117,8 +180,9 @@ final year project/
 │       └── spark_features.py    ← the same 8 numbers with PySpark (big data)
 │
 ├── tests/       ← automatic checks (run: python -m pytest -q)
-├── docs/        ← reports for each phase + Power BI guide
-├── dashboard/   ← Review 1 dashboard (.html) and powerbi/ (the Power BI dashboard, made by the pipeline)
+├── docs/        ← reports for each phase + guides for both dashboards
+├── data/        ← everything the pipeline makes, also temporary files (not on GitHub)
+├── dashboard/   ← Review 1 dashboard (.html), powerbi/ (AutoHeal dashboard), ai/ (AI dashboards)
 └── references/  ← research papers list
 ```
 The run scripts stay in the main folder on purpose: that is how Python finds the `pipeline` folder without extra setup.
@@ -127,5 +191,7 @@ The run scripts stay in the main folder on purpose: that is how Python finds the
 - `data/warehouse/warehouse.db`: `fact_orders`, `daily_sales_summary`, `quarantine_orders`
 - `data/metadata/metadata.db`: runs, schema snapshots, profiles, batch features, incidents, repair log, review queue, learned schema aliases, quality scores, drift checks
 - `data/powerbi/*.csv`: dashboard tables
+- `dashboard/powerbi/AutoHeal.pbip`: the AutoHeal dashboard
+- `dashboard/ai/<name>/Dashboard.pbip`: AI dashboards, with `choices.json` (what the AI chose, and what was thrown out)
 - `data/evaluation/*.csv`: results of `evaluate.py`
 - `references/README.md`: base paper and literature

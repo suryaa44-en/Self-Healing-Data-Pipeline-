@@ -15,6 +15,7 @@ paths:
   powerbi_dir: data/powerbi
   evaluation_dir: data/evaluation
   dashboard_dir: dashboard/powerbi
+  ai_dashboard_dir: dashboard/ai
 
 api:
   # Frankfurter: free exchange-rate API, no key needed. Historical rates at /<YYYY-MM-DD>.
@@ -58,6 +59,24 @@ calendar: {}
 # so Power BI only needs a Refresh to show the new day.
 powerbi:
   auto_export: true
+
+# Ollama: a free program that runs an AI model on this computer (nothing goes to the internet).
+# It chooses the questions and charts for ai_dashboard.py. Without it, simple rules choose them.
+ollama:
+  program: D:/Ollama/ollama.exe      # not there? then an Ollama installed the normal way is used
+  models_dir: D:/Ollama/models
+  address: http://127.0.0.1:11434
+  model: qwen3.5:4b
+  timeout_seconds: 300               # the first answer is slow: the model is loaded from disk
+
+# A second dashboard, made by the AI from the clean orders. The AI chooses the charts once.
+ai_dashboard:
+  auto_build: true
+  min_days: 14                       # wait for this many days, so the charts have something to show
+  only_rows: {status: completed}     # cancelled and returned orders are not sales
+  # IDs, columns that say the same as another one, and prices in mixed currencies
+  skip_columns: [batch_date, order_id, customer_id, product_id, order_timestamp, status, unit_price, revenue_inr,
+                 fx_rate_source]
 
 # Pipeline step: retrain the "bad day" detector by itself from the days already run.
 learning:

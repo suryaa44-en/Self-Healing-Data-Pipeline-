@@ -10,6 +10,7 @@ import shutil
 
 import pandas as pd
 
+from pipeline.ai_dashboard import update_sales_ai_dashboard
 from pipeline.dashboard import build_dashboard
 from pipeline.db import connect
 
@@ -90,5 +91,6 @@ def update_powerbi(ctx):
         return []
     files = export_tables(ctx.config, ctx.run_id)
     build_dashboard_once(ctx.config)
+    update_sales_ai_dashboard(ctx.config)
     ctx.record(tables=len(files), folder=str(ctx.config["paths"]["powerbi_dir"]))
     return files

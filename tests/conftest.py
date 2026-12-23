@@ -3,14 +3,16 @@ from datetime import date
 import pandas as pd
 import pytest
 
+from pipeline import ollama
 from pipeline.config import load_config
 from pipeline.datagen import generate
 
 
 @pytest.fixture
-def config(tmp_path):
+def config(tmp_path, monkeypatch):
     """Config whose data paths all live in a temp dir; API pointed at an unreachable host."""
     cfg = load_config()
+    monkeypatch.setattr(ollama, "ask", lambda *args: None)       # tests never use the real AI
     cfg["paths"] = {k: tmp_path / v.name for k, v in cfg["paths"].items()}
     cfg["api"]["exchange_rates_url"] = "http://127.0.0.1:9"
     cfg["api"]["timeout_seconds"] = 1

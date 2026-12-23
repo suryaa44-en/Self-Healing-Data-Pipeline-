@@ -1,5 +1,18 @@
 # AutoHeal: Change Notes
 
+## 2026-12-23: AI chooses the charts for any dataset
+
+Guide: [AI_Dashboard_Guide.md](AI_Dashboard_Guide.md)
+
+- New `ai_dashboard.py`: any CSV file in, Power BI dashboard out. A local AI (Ollama, model `qwen3.5:4b`) suggests the questions and charts, our code checks them, Power BI calculates
+- Works without the AI too: simple rules then choose the charts
+- The pipeline makes one for the clean orders once there are 14 days, and renews its data on every run
+- `pipeline/dashboard.py` can now write any design. The AutoHeal dashboard it writes is unchanged
+- Checked in Power BI Desktop with 4 datasets (clean orders, weather, insurance, Titanic): the first page of each loads, and the numbers compared with pandas are the same
+- Temporary files (tests, evaluation, Spark) now stay in `data/temp` inside the project instead of the C drive
+- If the AI dashboard fails, the pipeline run still succeeds
+- Tests: 76 pass (9 new)
+
 ## 2026-12-23: Power BI dashboard built by code
 
 - `pipeline/dashboard_design.py` lists the pages, charts and formulas; `pipeline/dashboard.py` writes them as a Power BI project (`dashboard/powerbi/AutoHeal.pbip`)
