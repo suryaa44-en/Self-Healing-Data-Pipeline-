@@ -10,6 +10,7 @@ import shutil
 
 import pandas as pd
 
+from pipeline.dashboard import build_dashboard
 from pipeline.db import connect
 
 # the newest run of each day
@@ -74,11 +75,20 @@ def export_tables(config, current_run_id=None):
     return written
 
 
+def build_dashboard_once(config):
+    """Build the dashboard if there is none yet. An existing one is kept, so changes made by hand
+    in Power BI are never lost."""
+    folder = config["paths"].get("dashboard_dir")
+    if folder is not None and not (folder / "AutoHeal.pbip").exists():
+        build_dashboard(config)
+
+
 def update_powerbi(ctx):
     """Pipeline step 8: refresh the Power BI tables (can be switched off in the settings)."""
     if not ctx.config.get("powerbi", {}).get("auto_export", True):
         ctx.record(skipped=True)
         return []
     files = export_tables(ctx.config, ctx.run_id)
+    build_dashboard_once(ctx.config)
     ctx.record(tables=len(files), folder=str(ctx.config["paths"]["powerbi_dir"]))
     return files

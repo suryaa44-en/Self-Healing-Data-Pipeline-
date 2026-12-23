@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from build_baseline import build, count_false_alarms
-from pipeline.powerbi import export_tables
+from pipeline.powerbi import build_dashboard_once, export_tables
 from pipeline.baseline import rule_based_clean
 from pipeline.config import load_config
 from pipeline.dag import build_pipeline
@@ -170,6 +170,7 @@ def main():
     out = config["paths"]["powerbi_dir"]
     files = export_tables(config)
     results.to_csv(out / "method_comparison.csv", index=False)
+    build_dashboard_once(config)
 
     pd.set_option("display.width", 220, "display.max_columns", 30)
     print("\n5. AutoHeal (A) vs rule-based baseline (B), scored against ground truth")

@@ -1,5 +1,13 @@
 # AutoHeal: Change Notes
 
+## 2026-12-23: Power BI dashboard built by code
+
+- `pipeline/dashboard_design.py` lists the pages, charts and formulas; `pipeline/dashboard.py` writes them as a Power BI project (`dashboard/powerbi/AutoHeal.pbip`)
+- The pipeline builds the dashboard on its first run and never overwrites it, so changes made by hand are kept. `build_dashboard.py` rebuilds it from the design
+- 6 pages: Overview, Repairs, Monitoring, AutoHeal vs normal cleaning, Evaluation, Sales. A page whose data does not exist yet is left out
+- Checked in Power BI Desktop with real pipeline data: every page loads
+- Tests: 67 pass (5 new)
+
 ## 2026-12-23: Festival calendar and country check
 
 - `calendar` in the settings file: the bad-day detector compares festivals with festivals and sales with sales. Lost-order days noticed in a varied shop: 14% → 66%; false alarms: 9.3% → 3.6%

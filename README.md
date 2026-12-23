@@ -20,14 +20,14 @@ read sources → AutoHeal → clean → transform → save to warehouse ─┬�
                   │                                              └─► retrain the bad-day detector (weekly)
                   └─ unsure? → review queue → person approves in review.py → that day re-runs by itself
 ```
-Power BI reads the `data/powerbi/` folder, so it only needs **Refresh**.
+The first run also builds the Power BI dashboard (`dashboard/powerbi/AutoHeal.pbip`). Power BI reads the `data/powerbi/` folder, so after each run it only needs **Refresh**.
 
 ## Phases (as in the review presentation)
 | Phase | Scope | Status |
 |---|---|---|
 | 1. Foundation and Data Quality | Planning, ETL from files/DB/API, metadata, fault injection, basic detection and repair | Done: [Phase 0 plan](docs/Phase0_Project_Plan.md), [Phase 1 report](docs/Phase1_Base_Pipeline.md) |
 | 2. AI Diagnosis and Self-Healing | Anomaly and drift detection, diagnosis, recovery engine, confidence scoring, verification, rollback, quarantine, review, repair history | Done: [Phase 2 report](docs/Phase2_AI_Diagnosis_Self_Healing.md) |
-| 3. Dashboard, Testing and Evaluation | Power BI dashboard, integration, larger evaluation against baseline, report and demo | In progress: evaluation done ([report](docs/Evaluation_Report.md)); dashboard next ([Power BI guide](docs/PowerBI_Dashboard_Guide.md)) |
+| 3. Dashboard, Testing and Evaluation | Power BI dashboard, integration, larger evaluation against baseline, report and demo | In progress: evaluation done ([report](docs/Evaluation_Report.md)); dashboard built automatically ([Power BI guide](docs/PowerBI_Dashboard_Guide.md)); report and demo left |
 
 ## Headline result (20 random seeds, 6 fault scenarios)
 AutoHeal found **99.96%** of the injected faults, fixed **70%** of them with no person, and only **0.08%** of its automatic repairs were wrong. It wrote 0.03 wrong values per damaged day; the conventional rule-based cleaner wrote 79, and failed outright when source columns were renamed. AutoHeal held 1.6% of rows for human review.
@@ -47,7 +47,8 @@ python run_experiment.py          # full Phase 2 demo: history, Spark profiling,
 python evaluate.py                # full evaluation: 20 seeds, all metrics (5-7 minutes)
 python review.py list             # repairs waiting for a human
 python export_powerbi.py          # re-export Power BI tables by hand (the pipeline already does it every run)
-python -m pytest -q               # 62 tests
+python build_dashboard.py --open  # rebuild the Power BI dashboard and open it
+python -m pytest -q               # 67 tests
 ```
 
 Other commands:
@@ -77,6 +78,7 @@ final year project/
 ├── build_baseline.py    ← study past days with PySpark and train the "weird day" detector in one go
 │                          (optional: the pipeline also retrains it by itself every week)
 ├── export_powerbi.py    ← save results as CSV files for Power BI
+├── build_dashboard.py   ← build the Power BI dashboard again (the pipeline builds it the first time)
 ├── generate_data.py     ← create the fake shop data
 ├── review1_report.py    ← Review 1 demo (numbers for the Review 1 dashboard)
 ├── test_real_data.py    ← test on a full year of real shop data
@@ -91,6 +93,8 @@ final year project/
 │   ├── transformation.py        ← 3. CLEAN and calculate (prices in USD/INR, profit)
 │   ├── loading.py               ← 4. SAVE to the warehouse database
 │   ├── powerbi.py               ← 5. last step: update the Power BI tables after every run
+│   ├── dashboard_design.py      ← WHAT is on the dashboard: pages, charts, formulas
+│   ├── dashboard.py             ← writes that design as Power BI project files
 │   ├── dag.py                   ← the order the steps run in
 │   ├── orchestrator.py          ← runs the steps, retries on failure
 │   ├── metadata.py              ← records every run (the "black box recorder")
@@ -114,7 +118,7 @@ final year project/
 │
 ├── tests/       ← automatic checks (run: python -m pytest -q)
 ├── docs/        ← reports for each phase + Power BI guide
-├── dashboard/   ← Review 1 dashboard (open the .html in a browser)
+├── dashboard/   ← Review 1 dashboard (.html) and powerbi/ (the Power BI dashboard, made by the pipeline)
 └── references/  ← research papers list
 ```
 The run scripts stay in the main folder on purpose: that is how Python finds the `pipeline` folder without extra setup.
