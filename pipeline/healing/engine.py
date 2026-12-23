@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from pipeline.datagen import COUNTRY_CURRENCY
 from pipeline.db import connect
 from pipeline.exceptions import NeedsReviewError, SchemaValidationError
 from pipeline.healing import diagnosis
@@ -31,6 +32,7 @@ DUPLICATE = "Duplicate Record"
 NEAR_DUP = "Near Duplicate"
 INVALID = "Invalid Format"
 OUTLIER = "Outlier"
+MISMATCH = "Country Mismatch"
 ANOMALY = "Batch Anomaly"
 DRIFT = "Data Drift"
 
@@ -83,6 +85,8 @@ class AutoHealEngine:
         if model is None:
             model = BatchAnomalyModel.load(config["paths"]["anomaly_model"])
         self.model = model
+        if self.model is not None:
+            self.model.calendar = config.get("calendar") or {}   # always the newest calendar
 
     def heal(self, raw, batch_date, rates, run_id="adhoc"):
         reference = load_reference(self.config["paths"]["warehouse_db"], batch_date, self.cfg["reference_days"])
@@ -314,7 +318,26 @@ class HealRun:
             diag = diagnosis.quantity_outlier_cause(qty[idx], fence)
             self.set_value(idx, "quantity", OUTLIER, diag, f"cap to {fence} (true value unknown)", str(fence), 0.3)
 
-    # ---- step 6: missing values ---------------------------------------------------------------
+    # ---- step 6: country and currency must fit together ------------------------------------------
+
+    def check_countries(self):
+        """Example: country UK with currency INR. One of the two is wrong and we cannot know which,
+        so a person decides. Switched off for shops that charge every country in one currency."""
+        if not self.engine.cfg.get("check_country_currency", False):
+            return
+        frame = self.df.loc[self.live_rows()]
+        expected = frame["country"].map(COUNTRY_CURRENCY)       # UK -> GBP
+        mismatch = expected.notna() & frame["currency"].notna() & (expected != frame["currency"])
+        for idx in frame.index[mismatch]:
+            country = frame.at[idx, "country"]
+            currency = frame.at[idx, "currency"]
+            fits = [c for c in COUNTRY_CURRENCY if COUNTRY_CURRENCY[c] == currency]
+            if len(fits) == 0:      # not a known currency: the format check already deals with it
+                continue
+            diag = f"Country '{country}' does not use {currency} (used by: {', '.join(fits)})"
+            self.set_value(idx, "country", MISMATCH, diag, "suggest a country that fits the currency", fits[0], 0.5)
+
+    # ---- step 7: missing values ---------------------------------------------------------------
 
     def fill_missing(self):
         for col in ORDER_COLUMNS:
@@ -378,7 +401,7 @@ class HealRun:
             self.set_value(idx, col, MISSING, diag, "midpoint of neighbouring orders (file is time-ordered)",
                            value.floor("s").isoformat(), conf)
 
-    # ---- step 7: verify ----------------------------------------------------------------------
+    # ---- step 8: verify ----------------------------------------------------------------------
 
     def verify(self):
         failed = {}   # row index -> reason; all are rolled back together at the end
@@ -450,6 +473,7 @@ class HealRun:
         self.fix_formats()
         self.remove_near_duplicates()
         self.fix_outliers()
+        self.check_countries()
         self.fill_missing()
         self.verify()
         if self.reviews:
@@ -486,7 +510,10 @@ class HealRun:
     def check_drift(self, healed):
         if self.reference.empty or healed.empty:
             return []
-        current = pd.DataFrame({"unit_price_usd": price_in_usd(healed, self.rates),
+        price = price_in_usd(healed, self.rates)
+        if self.engine.model is not None:     # on a sale day, lower prices are normal
+            price = price / self.engine.model.usual_ratio("mean_price_usd", self.batch_date)
+        current = pd.DataFrame({"unit_price_usd": price,
                                 "quantity": pd.to_numeric(healed["quantity"], errors="coerce"),
                                 "country": healed["country"], "payment_method": healed["payment_method"],
                                 "status": healed["status"]})

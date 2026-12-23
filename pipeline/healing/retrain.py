@@ -53,7 +53,7 @@ def update_anomaly_model(ctx):
         ctx.record(skipped="not enough good days yet", good_days=len(history))
         return None
 
-    model = BatchAnomalyModel.fit(history)
+    model = BatchAnomalyModel.fit(history, ctx.config.get("calendar"))
     model.trained_until = ctx.batch_date
     model.save(path)
     ctx.record(retrained=True, good_days=len(history))

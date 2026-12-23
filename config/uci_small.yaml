@@ -43,6 +43,7 @@ healing:
   reference_days: 7
   drift_psi_threshold: 0.2
   drift_ks_pvalue: 0.001
+  check_country_currency: false   # this UK shop charges every country in pounds
 
 powerbi:
   auto_export: true   # pipeline step: update the Power BI tables after every run

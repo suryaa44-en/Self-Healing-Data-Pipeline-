@@ -1,5 +1,24 @@
 # AutoHeal: Change Notes
 
+## 2026-12-23: Festival calendar and country check
+
+- `calendar` in the settings file: the bad-day detector compares festivals with festivals and sales with sales. Lost-order days noticed in a varied shop: 14% → 66%; false alarms: 9.3% → 3.6%
+- New engine step `check_countries`: a country that does not fit the currency goes to a person. Off for the real UK shop (`config/uci_small.yaml`)
+- A detector saved by an older version is ignored, and the pipeline trains a new one by itself
+- `evaluate.py` split into small functions; the result tables moved to `pipeline/results.py`
+- Tests: 62 pass (4 new). Real-data results unchanged
+
+## 2026-12-23: Full evaluation with 20 random seeds
+
+Full results: [Evaluation_Report.md](Evaluation_Report.md)
+
+- New `evaluate.py` and `pipeline/metrics.py`: precision, recall, F1, diagnosis accuracy, success rate, false repair rate and MTTR, with 95% intervals
+- The fault injector can now write an answer key of what it broke. The damage itself is unchanged
+- New "subtle" scenario (errors that look normal) and optional festival, sale and slow days. Both are used only by `evaluate.py`
+- Each damaged day now starts from a healthy warehouse, so one test cannot affect the next
+- The Power BI step also copies the evaluation tables
+- Tests: 58 pass (10 new)
+
 ## 2026-11-15: Whole project connected as one pipeline
 
 | Was a manual step | Now |

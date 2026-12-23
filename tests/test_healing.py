@@ -1,5 +1,5 @@
 import os
-from datetime import date
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
@@ -67,6 +67,75 @@ def test_anomaly_model_flags_volume_drop_not_normal_days(products):
     dropped, _ = scenario_volume_drop(clean_day(products, seed=99), np.random.default_rng(0), keep=0.3)
     result = model.score(batch_features(dropped, RATES))
     assert result["is_anomaly"] and "row_count" in result["unusual_features"]
+
+
+
+def test_calendar_stops_festival_and_sale_alarms_but_still_finds_lost_orders(products):
+    """A festival has 2.5x the orders and a sale has 20% lower prices. Neither is a fault."""
+    days = [date(2026, 8, 1) + timedelta(days=i) for i in range(60)]
+    calendar = {}
+    for i in range(0, 50, 10):
+        calendar[days[i]] = "festival"
+        calendar[days[i + 5]] = "sale"
+    calendar[days[56]] = "festival"
+    calendar[days[57]] = "sale"
+
+    def numbers(day, share_of_orders=1.0):
+        n = 400
+        if calendar.get(day) == "festival":
+            n = 1000
+        orders = clean_day(products, day.isoformat(), n=int(n * share_of_orders), seed=day.toordinal())
+        if calendar.get(day) == "sale":
+            orders["unit_price"] = (orders["unit_price"].astype(float) * 0.8).round(2).astype(str)
+        row = batch_features(orders, RATES)
+        row["batch_date"] = day.isoformat()
+        return row
+
+    history = pd.DataFrame([numbers(d) for d in days[:55]])
+    festival, sale = days[56], days[57]
+    with_calendar = BatchAnomalyModel.fit(history, calendar)
+    without = BatchAnomalyModel.fit(history)
+    assert with_calendar.usual_ratio("row_count", festival) > 2
+    assert with_calendar.usual_ratio("mean_price_usd", sale) == pytest.approx(0.8, abs=0.08)
+    for day in [festival, sale]:
+        assert not with_calendar.score(numbers(day), day)["is_anomaly"]
+    # 60% of the orders are lost on a festival: hidden without the calendar, found with it
+    lost = numbers(festival, share_of_orders=0.4)
+    assert "row_count" in with_calendar.score(lost, festival)["unusual_features"]
+    assert "row_count" not in without.score(lost, festival)["unusual_features"]
+
+
+def test_model_saved_by_an_older_version_is_ignored(products, tmp_path):
+    history = pd.DataFrame([batch_features(clean_day(products, seed=s), RATES) for s in range(12)])
+    model = BatchAnomalyModel.fit(history)
+    model.save(tmp_path / "new.joblib")
+    assert BatchAnomalyModel.load(tmp_path / "new.joblib") is not None
+    del model.typical
+    model.save(tmp_path / "old.joblib")
+    assert BatchAnomalyModel.load(tmp_path / "old.joblib") is None
+
+
+def test_wrong_country_goes_to_a_person(engine, products):
+    dirty = clean_day(products)
+    row = dirty.index[dirty["country"] == "India"][0]        # currency stays INR
+    dirty.at[row, "country"] = "UK"
+    result = engine.heal(dirty, DAY, RATES)
+    found = [r for r in result.repairs if r["issue_type"] == "Country Mismatch"]
+    assert len(found) == 1                                   # nothing else is reported
+    assert found[0]["new_value"] == "India" and found[0]["decision"] == "pending_review"
+    assert dirty.at[row, "order_id"] not in set(result.orders["order_id"])     # held back
+
+    engine.store.decide(engine.store.pending(DAY)["id"].tolist(), "approved")
+    fixed = engine.heal(dirty, DAY, RATES).orders.set_index("order_id")
+    assert fixed.at[dirty.at[row, "order_id"], "country"] == "India"
+
+
+def test_country_check_can_be_switched_off(engine, products):
+    engine.cfg["check_country_currency"] = False
+    dirty = clean_day(products)
+    dirty["currency"] = "GBP"
+    result = engine.heal(dirty, DAY, RATES)
+    assert not any(r["issue_type"] == "Country Mismatch" for r in result.repairs)
 
 
 def test_drift_detects_price_rise_only(products):

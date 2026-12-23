@@ -6,6 +6,8 @@ rewritten, so pressing Refresh in Power BI shows the new day straight away.
 For tables that get new rows on every run, only the latest run of each day is
 exported, so re-running a day does not count it twice.
 """
+import shutil
+
 import pandas as pd
 
 from pipeline.db import connect
@@ -62,6 +64,13 @@ def export_tables(config, current_run_id=None):
                     continue
                 df.to_csv(out / f"{name}.csv", index=False)
                 written.append(out / f"{name}.csv")
+
+    # results of the last evaluate.py run, so the dashboard always has them
+    evaluation_dir = config["paths"].get("evaluation_dir")
+    if evaluation_dir is not None and evaluation_dir.exists():
+        for path in sorted(evaluation_dir.glob("evaluation_*.csv")):
+            shutil.copy(path, out / path.name)
+            written.append(out / path.name)
     return written
 
 

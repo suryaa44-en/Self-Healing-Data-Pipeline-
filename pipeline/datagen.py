@@ -31,6 +31,19 @@ STATUS_WEIGHTS = [0.90, 0.06, 0.04]
 MISSING_PAYMENT_RATE = 0.005   # 0.5% of orders have no payment method
 DUPLICATE_ROW_RATE = 0.002     # 0.2% of rows are duplicated
 
+# Unusual but healthy days (used by evaluate.py): name -> (share of days, orders x, prices x)
+SPECIAL_DAYS = {"festival": (0.03, 2.5, 1.0), "sale": (0.05, 1.6, 0.8), "slow": (0.05, 0.6, 1.0)}
+
+
+def special_day(day, seed):
+    """'festival', 'sale', 'slow' or 'ordinary'. Has its own random numbers, so the orders are not affected."""
+    draw = np.random.default_rng([seed, day.toordinal(), 99]).random()
+    for name in SPECIAL_DAYS:
+        if draw < SPECIAL_DAYS[name][0]:
+            return name
+        draw -= SPECIAL_DAYS[name][0]
+    return "ordinary"
+
 
 def generate_products(num_products, seed):
     rng = np.random.default_rng(seed)
@@ -46,9 +59,16 @@ def generate_products(num_products, seed):
     return pd.DataFrame(rows)
 
 
-def generate_orders_for_day(day, products, rates, seed, base_orders):
-    """One day of orders. Random draws happen in a fixed order so the same day is always the same."""
+def generate_orders_for_day(day, products, rates, seed, base_orders, special_days=False):
+    """One day of orders. Random draws happen in a fixed order so the same day is always the same.
+    special_days: also make some festival, sale and slow days."""
     rng = np.random.default_rng([seed, day.toordinal()])
+    price_factor = 1.0
+    if special_days:
+        kind = special_day(day, seed)
+        if kind != "ordinary":
+            base_orders = base_orders * SPECIAL_DAYS[kind][1]
+            price_factor = SPECIAL_DAYS[kind][2]
     if day.weekday() >= 5:
         n = int(rng.poisson(base_orders * 1.3))     # weekends are 30% busier
     else:
@@ -62,7 +82,8 @@ def generate_orders_for_day(day, products, rates, seed, base_orders):
         currencies.append(COUNTRY_CURRENCY[c])
         exchange.append(rates[COUNTRY_CURRENCY[c]])
     discount = rng.uniform(0.90, 1.05, n)
-    unit_price = np.round(products["list_price_usd"].to_numpy()[product_idx] * np.array(exchange) * discount, 2)
+    unit_price = np.round(products["list_price_usd"].to_numpy()[product_idx] * np.array(exchange) * discount
+                          * price_factor, 2)
     seconds = np.sort(rng.integers(0, 24 * 3600, n))
     customers = rng.integers(1, 5000, n)
     quantities = rng.choice([1, 1, 1, 2, 2, 3, 4, 5], n)
@@ -119,7 +140,7 @@ def generate(config, start, days):
     for offset in range(days):
         day = start + timedelta(days=offset)
         orders = generate_orders_for_day(day, products, config["default_rates"], gen["seed"],
-                                         gen["base_orders_per_day"])
+                                         gen["base_orders_per_day"], gen.get("special_days", False))
         path = out_dir / f"orders_{day.isoformat()}.csv"
         orders.to_csv(path, index=False)
         written.append(path)

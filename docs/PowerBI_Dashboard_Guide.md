@@ -96,7 +96,17 @@ Conditional formatting on `confidence`: background color scale, red at 0, green 
 | **Table** | `scenario, description, autoheal_status, baseline_status, rows_pending_review, batch_anomaly, drifted_columns` |
 Blank baseline bars on the schema-drift days mean the baseline failed the batch; say so in a text box.
 
-### Page 5 (optional): Sales
+### Page 5: Evaluation (20 seeds)
+Load `evaluation_summary`, `evaluation_by_fault` and `evaluation_by_scenario` (made by `python evaluate.py`). Leave them unrelated to `Dates`.
+
+| Visual | Fields |
+|---|---|
+| **Cards** | `evaluation_summary[mean]`, one card per `metric` (filter `shop = steady`): Detection F1, Injected faults: fixed, False repair rate, MTTR |
+| **Stacked bar**: what happened to each fault | Y: `evaluation_by_fault[issue_type]`; X: `fixed_pct`, `unknown_pct`, `held_pct`, `set_aside_pct`, `wrong_pct`, `missed_pct` |
+| **Clustered bar**: AutoHeal vs normal cleaning | Y: `issue_type`; X: `fixed_pct`, `baseline_fixed_pct` |
+| **Table**: limits | `evaluation_summary` filtered to metrics that start with "Alarm", with `shop` as columns |
+
+### Page 6 (optional): Sales
 Revenue and profit from `fact_orders` by `category` and `country`, to show the clean data in use.
 
 ---

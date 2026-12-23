@@ -23,6 +23,8 @@ CONFIRM_FIELDS = ["country", "payment_method"]  # must also match when the custo
 Z_LIMIT = 4.0
 MIN_DAYS_FOR_QUANTILE = 100    # enough history to trust a percentile cut-off
 THRESHOLD_QUANTILE = 0.01      # the lowest 1% of normal days set the cut-off
+SAME_DAY_FEATURES = ["row_count", "mean_price_usd"]   # compared with the same kind of day only
+MIN_SAME_DAYS = 4              # past days of one kind needed to learn what is usual for it
 
 
 # ---- near-duplicates -----------------------------------------------------------------
@@ -91,11 +93,15 @@ def schema_differences(df):
 
 # ---- batch anomaly detection --------------------------------------------------------
 
-def day_type(batch_date):
-    """'weekday', 'weekend', or 'any' when the date is not known."""
+def day_type(batch_date, calendar):
+    """'festival' or 'sale' if the calendar says so, else 'weekday' or 'weekend'.
+    'any' when the date is not known."""
     if batch_date is None:
         return "any"
-    if date.fromisoformat(str(batch_date)).weekday() >= 5:
+    day = date.fromisoformat(str(batch_date))
+    if day in calendar:
+        return calendar[day]
+    if day.weekday() >= 5:
         return "weekend"
     return "weekday"
 
@@ -108,35 +114,43 @@ class BatchAnomalyModel:
         days it must be stranger than any normal day.
       * z-score: one feature far outside its normal range (|z| >= 4).
 
-    Order counts are compared with the same kind of day (weekday or weekend), because
-    weekends are naturally busier and would otherwise hide a drop in orders.
+    The order count and the average price are compared with the same kind of day (weekday,
+    weekend, festival or sale). A festival is naturally busier and a sale is naturally
+    cheaper; without this they would cause false alarms and hide real problems.
 
     The spread used for z-scores is at least 5% of the mean (and at least 0.001), so a
     feature that hardly changes in history (like the duplicate rate) does not cause alarms.
     """
 
-    def __init__(self, model, mean, spread, threshold, trained_on, typical_rows):
+    def __init__(self, model, mean, spread, threshold, trained_on, typical, calendar):
         self.model = model
         self.mean = mean
         self.spread = spread
         self.threshold = threshold
         self.trained_on = trained_on
-        self.typical_rows = typical_rows   # usual order count: overall, weekday, weekend
+        self.typical = typical     # usual value per kind of day, e.g. typical["row_count"]["weekend"]
+        self.calendar = calendar   # {date: "festival" or "sale"}, from the settings file
 
     @staticmethod
-    def fit(history, seed=42):
+    def fit(history, calendar=None, seed=42):
+        calendar = calendar or {}
         X = history[FEATURES].astype(float)
-
-        # learn the usual number of orders for weekdays and weekends separately
-        overall = float(X["row_count"].median())
-        typical_rows = {"any": overall, "weekday": overall, "weekend": overall}
         if "batch_date" in history:
-            types = history["batch_date"].map(day_type)
-            for name in ["weekday", "weekend"]:
-                rows = X.loc[types == name, "row_count"]
-                if len(rows) >= 4:
-                    typical_rows[name] = float(rows.median())
-            X["row_count"] = X["row_count"] * overall / types.map(typical_rows)
+            types = pd.Series([day_type(d, calendar) for d in history["batch_date"]], index=X.index)
+        else:
+            types = pd.Series("any", index=X.index)
+
+        # learn what is usual for each kind of day, then put all days on the same scale
+        typical = {}
+        for feature in SAME_DAY_FEATURES:
+            overall = float(X[feature].median())
+            typical[feature] = {"any": overall}
+            for name in types.unique():
+                values = X.loc[types == name, feature]
+                if len(values) >= MIN_SAME_DAYS:
+                    typical[feature][name] = float(values.median())
+            usual = types.map(typical[feature]).fillna(overall)
+            X[feature] = X[feature] * overall / usual
 
         model = IsolationForest(n_estimators=300, random_state=seed)
         model.fit(X)
@@ -148,12 +162,21 @@ class BatchAnomalyModel:
             threshold = float(np.quantile(scores, THRESHOLD_QUANTILE))
         else:
             threshold = float(scores.min()) - 0.01     # few days: only stranger than any normal day
-        return BatchAnomalyModel(model, mean, spread, threshold, len(X), typical_rows)
+        return BatchAnomalyModel(model, mean, spread, threshold, len(X), typical, calendar)
+
+    def usual_ratio(self, feature, batch_date):
+        """How this kind of day compares with all days, e.g. 2.5 = usually 2.5 times as many orders."""
+        typical = self.typical[feature]
+        usual = typical.get(day_type(batch_date, self.calendar), typical["any"])
+        if usual == 0 or typical["any"] == 0:
+            return 1.0
+        return usual / typical["any"]
 
     def adjusted(self, features, batch_date):
-        """The features as numbers, with the order count put on a same-day-type scale."""
+        """The features as numbers, put on the same scale for every kind of day."""
         x = pd.Series(features)[FEATURES].astype(float)
-        x["row_count"] = x["row_count"] * self.typical_rows["any"] / self.typical_rows[day_type(batch_date)]
+        for feature in SAME_DAY_FEATURES:
+            x[feature] = x[feature] / self.usual_ratio(feature, batch_date)
         return x
 
     def zscores(self, features, batch_date=None):
@@ -191,9 +214,12 @@ class BatchAnomalyModel:
 
     @staticmethod
     def load(path):
-        if Path(path).exists():
-            return joblib.load(path)
-        return None
+        if not Path(path).exists():
+            return None
+        model = joblib.load(path)
+        if not hasattr(model, "typical"):   # saved by an older version: train a new one
+            return None
+        return model
 
 
 # ---- data drift -----------------------------------------------------------------------

@@ -13,6 +13,7 @@ paths:
   anomaly_model: data/models/batch_anomaly.joblib
   truth_dir: data/truth
   powerbi_dir: data/powerbi
+  evaluation_dir: data/evaluation
 
 api:
   # Frankfurter: free exchange-rate API, no key needed. Historical rates at /<YYYY-MM-DD>.
@@ -42,6 +43,15 @@ healing:
   reference_days: 7               # warehouse history used for drift checks and schema matching
   drift_psi_threshold: 0.2
   drift_ks_pvalue: 0.001
+  check_country_currency: true    # UK orders must be in GBP, India in INR ... (false if the shop uses one currency)
+
+# Days that are expected to be unusual: festival (more orders) or sale (more orders, lower prices).
+# The bad-day detector compares them with past days of the same kind. It needs at least 4 of a kind.
+# Example:
+#   calendar:
+#     2026-11-08: festival
+#     2026-11-27: sale
+calendar: {}
 
 # Last pipeline step: rewrite the CSV tables in powerbi_dir after every run,
 # so Power BI only needs a Refresh to show the new day.

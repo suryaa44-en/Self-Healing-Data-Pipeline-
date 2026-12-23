@@ -35,6 +35,7 @@ def make_engine():
     """An AutoHeal engine that keeps its records in data/uci/ (starts empty each run)."""
     config = load_config()
     config["paths"]["metadata_db"] = DATA_DIR / "metadata.db"
+    config["healing"]["check_country_currency"] = False     # this UK shop charges every country in pounds
     config["paths"]["warehouse_db"] = DATA_DIR / "no_warehouse.db"     # no history needed for this test
     config["paths"]["anomaly_model"] = DATA_DIR / "anomaly_model.joblib"
     if config["paths"]["metadata_db"].exists():
