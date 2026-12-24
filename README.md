@@ -114,7 +114,7 @@ What AutoHeal does not repair is mostly sent to a person, marked "unknown" or le
 | Taxi table, 5,100 rows and 14 columns | 11 s | under 0.1 s |
 | One year of real orders (513,530), as received | 57–103 s | not measured |
 
-AutoHeal is slower because it tests several ways to fill a gap and checks every repair again.
+AutoHeal is slower mainly because it tests several ways to fill each gap. The times depend on how busy the computer is: under a heavier load, some cases took up to about 3 times as long.
 
 All numbers, how they were measured and how to repeat them: **[Benchmarks](docs/results/Benchmarks.md)** · [evaluation report](docs/results/Evaluation_Report.md)
 

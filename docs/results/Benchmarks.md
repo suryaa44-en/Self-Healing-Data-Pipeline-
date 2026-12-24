@@ -63,6 +63,8 @@ The rest was missed. Much of the high number for normal cleaning comes from cutt
 
 Laptop: Intel Core i5-13450HX (10 cores), 24 GB memory, Windows 11, Python 3.13. Measured on 24 December 2026 while other programs were open. Each case was timed 3 times and the middle time taken. The whole test was run twice; where the two runs differ, both times are shown. Only the repair is timed: no reading of files, internet, database or Power BI.
 
+The times depend on how busy the computer is. In a later single check under a heavier load, some cases took up to about 3 times as long (10,782 rows: 20 s).
+
 ### Shop orders, one damaged day
 
 | Rows | AutoHeal | Rows per second | Normal cleaning |
@@ -97,7 +99,7 @@ The real year is faster per order because it was not damaged further, so fewer m
 
 ### Why is AutoHeal slower?
 
-For missing values it hides some known values, tries several methods on them (including a Random Forest), and uses the best one. After that it checks every repair again. Normal cleaning only fills in an average. For a daily file this costs seconds. For very large files, speed is a real limit: above about 10,000 orders in one day, the time grows faster than the number of orders.
+Mainly because of missing values. It hides some known values, tries several methods on them (including a Random Forest), and uses the best one. Normal cleaning only fills in an average. Filling missing values took about 80% of the repair time for shop orders, and 94–99% for the four other tables that were checked (tips, taxi trips, diamonds, insurance). The second check of every repair took only 1–5% of the time for shop orders, and less for the other tables. For a daily file this costs seconds. For very large files, speed is a real limit: above about 10,000 orders in one day, the time grows faster than the number of orders.
 
 ---
 
