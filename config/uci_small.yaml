@@ -1,6 +1,6 @@
 # Settings for running the full pipeline on a small slice of REAL data
 # (UCI Online Retail, a UK online shop). Create the data first with:
-#     python prepare_real_data.py --start 2011-11-01 --days 14
+#     python prepare_data/prepare_real_data.py --start 2011-11-01 --days 14
 # then:
 #     python run_pipeline.py --config config/uci_small.yaml --start 2011-11-01 --end 2011-11-14
 # All paths are relative to the project folder. Everything goes into data/uci_small/.

@@ -1,19 +1,22 @@
 """Test AutoHeal for any table: damage clean datasets on purpose, repair them, and count what was right.
 
-    python evaluate_anydata.py insurance.csv weather.csv                  10 different damages per dataset
-    python evaluate_anydata.py *.csv --seeds 20 --save anydata_results    also save the tables in data/evaluation
+    python experiments/evaluate_anydata.py insurance.csv weather.csv                  10 different damages per dataset
+    python experiments/evaluate_anydata.py *.csv --seeds 20 --save anydata_results    also save the tables in data/evaluation
 
 The answer key is known, because we made the damage. "as received" in the results is the undamaged file.
 """
 import argparse
 import glob
 import os
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # so Python finds the project's own code
 
 from pipeline.anydata.columns import is_empty, learn, read_number
 from pipeline.anydata.faults import damage, normal_cleaning

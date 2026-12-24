@@ -1,16 +1,20 @@
 """Profile historical batches and train the batch anomaly detector.
 
-    python build_baseline.py --start 2026-09-01 --end 2026-09-30 --engine spark
-    python build_baseline.py --start 2026-09-01 --end 2026-09-30 --engine pandas
+    python prepare_data/build_baseline.py --start 2026-09-01 --end 2026-09-30 --engine spark
+    python prepare_data/build_baseline.py --start 2026-09-01 --end 2026-09-30 --engine pandas
 
 The Spark engine profiles every day in one distributed job (the big-data path);
 the pandas engine computes the same features one file at a time.
 """
 import argparse
+import sys
 import time
 from datetime import date, timedelta
+from pathlib import Path
 
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # so Python finds the project's own code
 
 from pipeline.config import load_config
 from pipeline.healing.detection import BatchAnomalyModel

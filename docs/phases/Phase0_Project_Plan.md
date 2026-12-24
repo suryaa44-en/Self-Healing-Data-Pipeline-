@@ -445,7 +445,7 @@ flowchart TD
 | Data quality score | % of rows passing validation in the warehouse |
 
 **Experiment:** Run batches with injected faults (known ground truth) through:
-(a) a conventional rule-based cleaner (drop duplicates, mean/mode fill, IQR clipping), and (b) AutoHeal. Compare the metrics above plus cell-level accuracy against the clean data. First results are in `docs/Phase2_AI_Diagnosis_Self_Healing.md`.
+(a) a conventional rule-based cleaner (drop duplicates, mean/mode fill, IQR clipping), and (b) AutoHeal. Compare the metrics above plus cell-level accuracy against the clean data. First results are in `docs/phases/Phase2_AI_Diagnosis_Self_Healing.md`.
 
 ---
 

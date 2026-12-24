@@ -1,9 +1,13 @@
 """Generate synthetic source data.
 
-    python generate_data.py --start 2026-09-01 --days 30
+    python prepare_data/generate_data.py --start 2026-09-01 --days 30
 """
 import argparse
+import sys
 from datetime import date
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # so Python finds the project's own code
 
 from pipeline.config import load_config
 from pipeline.datagen import generate

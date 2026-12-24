@@ -1,6 +1,6 @@
 # AutoHeal: Evaluation Report (Phase 3)
 
-Date: 23 December 2026. Command: `python evaluate.py` (5–7 minutes on a 10-core laptop).
+Date: 23 December 2026. Command: `python experiments/evaluate.py` (5–7 minutes on a 10-core laptop).
 
 The Phase 2 demo ran each problem day once. This evaluation repeats the experiment with **20 random seeds** and reports the metrics promised in the project plan. Each seed is a different shop: other products, other orders, other damage.
 
@@ -164,4 +164,4 @@ Saved in `data/evaluation/`. The `evaluation_*` files are also copied to `data/p
 | `evaluation_runs.csv` | One row per pipeline day |
 | `details_faults.csv`, `details_false_detections.csv` | Every single fault, for looking into mistakes |
 
-Quick check with fewer seeds: `python evaluate.py --seeds 5`
+Quick check with fewer seeds: `python experiments/evaluate.py --seeds 5`

@@ -20,7 +20,7 @@ Phase 1 delivers all three. Status: **complete and tested (20/20 tests passing).
 | Component | File | What it does |
 |---|---|---|
 | Configuration | `config/pipeline.yaml`, `pipeline/config.py` | Paths, API settings, retry policy, generator settings |
-| Data generator | `pipeline/datagen.py`, `generate_data.py` | Creates realistic synthetic e-commerce data (product DB + one orders CSV per day) |
+| Data generator | `pipeline/datagen.py`, `prepare_data/generate_data.py` | Creates realistic synthetic e-commerce data (product DB + one orders CSV per day) |
 | Ingestion | `pipeline/ingestion.py` | Extracts from **3 source types**: CSV file, SQLite DB, REST API |
 | Cleaning & validation | `pipeline/transformation.py` | Schema check, type coercion, dedup, text normalisation, rejects invalid rows with a reason |
 | Transformation | `pipeline/transformation.py` | Joins product data, currency conversion (→ USD & INR), revenue/cost/profit, daily summary |
@@ -133,7 +133,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 # 2. Generate 30 days of source data
-python generate_data.py --start 2026-09-01 --days 30
+python prepare_data/generate_data.py --start 2026-09-01 --days 30
 
 # 3. Run the pipeline for one day, or backfill a range
 python run_pipeline.py --date 2026-09-01
@@ -215,7 +215,7 @@ final year project/
 │   └── dag.py                  # pipeline definition
 ├── tests/                      # pytest suite
 ├── docs/                       # Phase 0 & Phase 1 documents
-├── generate_data.py            # CLI: create source data
+├── prepare_data/generate_data.py  # CLI: create source data
 ├── run_pipeline.py             # CLI: run pipeline
 ├── requirements.txt
 └── data/, logs/                # generated at runtime (git-ignored)

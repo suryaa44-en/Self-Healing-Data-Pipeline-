@@ -67,7 +67,7 @@ def export_tables(config, current_run_id=None):
                 df.to_csv(out / f"{name}.csv", index=False)
                 written.append(out / f"{name}.csv")
 
-    # results of the last evaluate.py run, so the dashboard always has them
+    # results of the last experiments/evaluate.py run, so the dashboard always has them
     evaluation_dir = config["paths"].get("evaluation_dir")
     if evaluation_dir is not None and evaluation_dir.exists():
         for path in sorted(evaluation_dir.glob("evaluation_*.csv")):

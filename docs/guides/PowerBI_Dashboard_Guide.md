@@ -14,8 +14,8 @@ pipeline run ──► data/powerbi/*.csv ────────────�
 ## Use it, step by step
 
 1. Install **Power BI Desktop** (free, Windows, Microsoft Store).
-2. Make the data: `python run_experiment.py` (demo). For the Evaluation page also run `python evaluate.py`.
-3. Build and open the dashboard: `python build_dashboard.py --open`
+2. Make the data: `python experiments/run_experiment.py` (demo). For the Evaluation page also run `python experiments/evaluate.py`.
+3. Build and open the dashboard: `python reports/build_dashboard.py --open`
 4. In Power BI, press **Refresh now** in the bar at the top (or **Home → Refresh**). The charts fill in.
 5. After later pipeline runs, only press **Refresh**.
 
@@ -49,11 +49,11 @@ Three more rules:
 | Evaluation (20 test shops) | How well does it work over 20 random shops? | `evaluation_summary`, `evaluation_by_fault` |
 | Sales | What does the clean data tell the business? | `daily_sales_summary` |
 
-A page is left out while its data does not exist. Run `build_dashboard.py` again once it does.
+A page is left out while its data does not exist. Run `reports/build_dashboard.py` again once it does.
 
 ## Change the dashboard
 
-Edit `pipeline/dashboard_design.py`, close Power BI, run `python build_dashboard.py --open`, press Refresh.
+Edit `pipeline/dashboard_design.py`, close Power BI, run `python reports/build_dashboard.py --open`, press Refresh.
 
 Each chart is one entry in the list: type, question, what to group by, what to measure.
 
@@ -61,12 +61,12 @@ Each chart is one entry in the list: type, question, what to group by, what to m
 chart("bar", "Which country buys most?", "daily_sales_summary[country]", "Revenue")
 ```
 
-You can also edit by hand inside Power BI. Pipeline runs never overwrite the dashboard, but **`build_dashboard.py` does**, so save a copy first if you edited by hand.
+You can also edit by hand inside Power BI. Pipeline runs never overwrite the dashboard, but **`reports/build_dashboard.py` does**, so save a copy first if you edited by hand.
 
 ## If something looks wrong
 
 | You see | Do this |
 |---|---|
 | (Blank) on every chart | Press **Refresh now** |
-| "Could not find file" | The project folder was moved: run `build_dashboard.py` again |
-| A page is missing | Its data was not made yet: run `run_experiment.py` / `evaluate.py`, then `build_dashboard.py` |
+| "Could not find file" | The project folder was moved: run `reports/build_dashboard.py` again |
+| A page is missing | Its data was not made yet: run `experiments/run_experiment.py` / `experiments/evaluate.py`, then `reports/build_dashboard.py` |

@@ -61,13 +61,13 @@ AutoHeal also has a general mode for **any table** (CSV, Excel, JSON, Parquet), 
 python heal_any.py patients.csv
 ```
 
-On 5 datasets it had not been adjusted for, it repaired 62.7% of the damage by itself and 0.4% wrongly. [Guide and test results](docs/Any_Data_Guide.md)
+On 5 datasets it had not been adjusted for, it repaired 62.7% of the damage by itself and 0.4% wrongly. [Guide and test results](docs/guides/Any_Data_Guide.md)
 
 ## The two dashboards
 
-**1. AutoHeal dashboard:** what was found, what was fixed, and how good AutoHeal is. Six pages, built by the first pipeline run. [Guide](docs/PowerBI_Dashboard_Guide.md)
+**1. AutoHeal dashboard:** what was found, what was fixed, and how good AutoHeal is. Six pages, built by the first pipeline run. [Guide](docs/guides/PowerBI_Dashboard_Guide.md)
 
-**2. AI dashboard:** for **any** CSV file. A free AI model that runs on your own computer reads a summary of the columns and suggests questions and charts. Our code throws out suggestions that make no sense, then builds the dashboard. [Guide](docs/AI_Dashboard_Guide.md)
+**2. AI dashboard:** for **any** CSV file. A free AI model that runs on your own computer reads a summary of the columns and suggests questions and charts. Our code throws out suggestions that make no sense, then builds the dashboard. [Guide](docs/guides/AI_Dashboard_Guide.md)
 
 ```
 any CSV ──► summary of the columns ──► Ollama suggests questions + charts ──► our code checks them ──► Power BI
@@ -84,14 +84,14 @@ Made from a dataset it had never seen (medical insurance costs):
 ## Phases (as in the review presentation)
 | Phase | Scope | Status |
 |---|---|---|
-| 1. Foundation and Data Quality | Planning, ETL from files/DB/API, metadata, fault injection, basic detection and repair | Done: [Phase 0 plan](docs/Phase0_Project_Plan.md), [Phase 1 report](docs/Phase1_Base_Pipeline.md) |
-| 2. AI Diagnosis and Self-Healing | Anomaly and drift detection, diagnosis, recovery engine, confidence scoring, verification, rollback, quarantine, review, repair history | Done: [Phase 2 report](docs/Phase2_AI_Diagnosis_Self_Healing.md) |
-| 3. Dashboard, Testing and Evaluation | Power BI dashboard, integration, larger evaluation against baseline, report and demo | In progress: evaluation done ([report](docs/Evaluation_Report.md)); both dashboards done ([AutoHeal](docs/PowerBI_Dashboard_Guide.md), [AI](docs/AI_Dashboard_Guide.md)); report and demo left |
+| 1. Foundation and Data Quality | Planning, ETL from files/DB/API, metadata, fault injection, basic detection and repair | Done: [Phase 0 plan](docs/phases/Phase0_Project_Plan.md), [Phase 1 report](docs/phases/Phase1_Base_Pipeline.md) |
+| 2. AI Diagnosis and Self-Healing | Anomaly and drift detection, diagnosis, recovery engine, confidence scoring, verification, rollback, quarantine, review, repair history | Done: [Phase 2 report](docs/phases/Phase2_AI_Diagnosis_Self_Healing.md) |
+| 3. Dashboard, Testing and Evaluation | Power BI dashboard, integration, larger evaluation against baseline, report and demo | In progress: evaluation done ([report](docs/results/Evaluation_Report.md)); both dashboards done ([AutoHeal](docs/guides/PowerBI_Dashboard_Guide.md), [AI](docs/guides/AI_Dashboard_Guide.md)); report and demo left |
 
 ## Headline result (20 random seeds, 6 fault scenarios)
 AutoHeal found **99.96%** of the injected faults, fixed **70%** of them with no person, and only **0.08%** of its automatic repairs were wrong. It wrote 0.03 wrong values per damaged day; the conventional rule-based cleaner wrote 79, and failed outright when source columns were renamed. AutoHeal held 1.6% of rows for human review.
 
-Details: [evaluation report](docs/Evaluation_Report.md).
+Details: [evaluation report](docs/results/Evaluation_Report.md).
 
 ## Known limits
 - It does not notice wrong prices or quantities that look normal.
@@ -111,30 +111,30 @@ python -m venv .venv
 .venv\Scripts\activate            # Linux/Mac: source .venv/bin/activate
 pip install -r requirements.txt   # PySpark needs Java 17+
 
-python run_experiment.py          # full Phase 2 demo: history, Spark profiling, 6 scenarios, comparison
-python evaluate.py                # full evaluation: 20 seeds, all metrics (5-7 minutes)
+python experiments/run_experiment.py          # full Phase 2 demo: history, Spark profiling, 6 scenarios, comparison
+python experiments/evaluate.py                # full evaluation: 20 seeds, all metrics (5-7 minutes)
 python review.py list             # repairs waiting for a human
-python export_powerbi.py          # re-export Power BI tables by hand (the pipeline already does it every run)
-python build_dashboard.py --open  # rebuild the Power BI dashboard and open it
-python ai_dashboard.py data.csv --open   # any CSV file: a local AI chooses the charts (docs/AI_Dashboard_Guide.md)
-python heal_any.py data.csv       # repair any table and make a dashboard (docs/Any_Data_Guide.md)
+python reports/export_powerbi.py          # re-export Power BI tables by hand (the pipeline already does it every run)
+python reports/build_dashboard.py --open  # rebuild the Power BI dashboard and open it
+python ai_dashboard.py data.csv --open   # any CSV file: a local AI chooses the charts (docs/guides/AI_Dashboard_Guide.md)
+python heal_any.py data.csv       # repair any table and make a dashboard (docs/guides/Any_Data_Guide.md)
 python -m pytest -q               # 102 tests
 ```
 
 Other commands:
 ```bash
-python generate_data.py --start 2026-09-01 --days 30
+python prepare_data/generate_data.py --start 2026-09-01 --days 30
 python run_pipeline.py --start 2026-09-01 --end 2026-09-30
 python run_pipeline.py --new         # run every day that has a file but has not been run yet
 python run_pipeline.py --watch       # keep running: picks up each new file by itself (Ctrl+C to stop)
-python build_baseline.py --start 2026-09-01 --end 2026-09-30 --engine spark
-python review1_report.py --date 2026-09-15   # Review 1 prototype (static dashboard in dashboard/)
-python test_real_data.py --xlsx "Online Retail.xlsx"   # test on real data (UCI Online Retail, 513k orders)
+python prepare_data/build_baseline.py --start 2026-09-01 --end 2026-09-30 --engine spark
+python reports/review1_report.py --date 2026-09-15   # Review 1 prototype (static dashboard in dashboard/)
+python experiments/test_real_data.py --xlsx "Online Retail.xlsx"   # test on real data (UCI Online Retail, 513k orders)
 
 # full pipeline on 2 weeks of real data
-python prepare_real_data.py --start 2011-11-01 --days 14
+python prepare_data/prepare_real_data.py --start 2011-11-01 --days 14
 python run_pipeline.py --config config/uci_small.yaml --start 2011-11-01 --end 2011-11-14
-python export_powerbi.py --config config/uci_small.yaml
+python reports/export_powerbi.py --config config/uci_small.yaml
 ```
 
 ## Project structure (what each file does)
@@ -142,20 +142,24 @@ python export_powerbi.py --config config/uci_small.yaml
 final year project/
 │
 ├── run_pipeline.py      ← run the pipeline for a day / date range
-├── run_experiment.py    ← full Phase 2 demo: AutoHeal vs normal cleaning
-├── evaluate.py          ← Phase 3: repeat the experiment with 20 seeds and work out all the metrics
-├── review.py            ← approve / reject repairs AutoHeal was unsure about (re-runs that day by itself)
-├── build_baseline.py    ← study past days with PySpark and train the "weird day" detector in one go
-│                          (optional: the pipeline also retrains it by itself every week)
-├── export_powerbi.py    ← save results as CSV files for Power BI
-├── build_dashboard.py   ← build the Power BI dashboard again (the pipeline builds it the first time)
-├── ai_dashboard.py      ← make a dashboard for ANY CSV file; a local AI (Ollama) chooses the charts
 ├── heal_any.py          ← repair ANY table file and make a dashboard
-├── evaluate_anydata.py  ← test heal_any on datasets that are damaged on purpose
-├── generate_data.py     ← create the fake shop data
-├── review1_report.py    ← Review 1 demo (numbers for the Review 1 dashboard)
-├── test_real_data.py    ← test on a full year of real shop data
-├── prepare_real_data.py ← make a small slice of real data for the full pipeline
+├── ai_dashboard.py      ← make a dashboard for ANY CSV file; a local AI (Ollama) chooses the charts
+├── review.py            ← approve / reject repairs AutoHeal was unsure about (re-runs that day by itself)
+│
+├── prepare_data/            ← make the input data
+│   ├── generate_data.py     ← create the fake shop data
+│   ├── prepare_real_data.py ← make a small slice of real data for the full pipeline
+│   └── build_baseline.py    ← study past days with PySpark and train the "weird day" detector in one go
+│                              (optional: the pipeline also retrains it by itself every week)
+├── experiments/             ← measure how good AutoHeal is
+│   ├── run_experiment.py    ← full Phase 2 demo: AutoHeal vs normal cleaning
+│   ├── evaluate.py          ← Phase 3: repeat the experiment with 20 seeds and work out all the metrics
+│   ├── evaluate_anydata.py  ← test heal_any on datasets that are damaged on purpose
+│   └── test_real_data.py    ← test on a full year of real shop data
+├── reports/                 ← dashboards and exports, made by hand
+│   ├── build_dashboard.py   ← build the Power BI dashboard again (the pipeline builds it the first time)
+│   ├── export_powerbi.py    ← save results as CSV files for Power BI
+│   └── review1_report.py    ← Review 1 demo (numbers for the Review 1 dashboard)
 │
 ├── config/pipeline.yaml ← all settings (paths, confidence threshold 0.8, ...)
 ├── config/uci_small.yaml← settings for running on the small real dataset
@@ -195,12 +199,12 @@ final year project/
 │       └── spark_features.py    ← the same 8 numbers with PySpark (big data)
 │
 ├── tests/       ← automatic checks (run: python -m pytest -q)
-├── docs/        ← reports for each phase + guides for both dashboards
+├── docs/        ← phases/ (plan and phase reports), guides/ (how to use), results/ (test results), CHANGES.md
 ├── data/        ← everything the pipeline makes, also temporary files (not on GitHub)
 ├── dashboard/   ← Review 1 dashboard (.html), powerbi/ (AutoHeal dashboard), ai/ (AI dashboards)
 └── references/  ← research papers list
 ```
-The run scripts stay in the main folder on purpose: that is how Python finds the `pipeline` folder without extra setup.
+The commands used most are in the main folder. Run every command from the main folder, for example `python experiments/evaluate.py`.
 
 ## Outputs
 - `data/warehouse/warehouse.db`: `fact_orders`, `daily_sales_summary`, `quarantine_orders`

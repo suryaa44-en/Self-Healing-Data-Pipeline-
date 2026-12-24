@@ -1,6 +1,6 @@
 """Review 1 prototype: inject issues into one day's orders, detect them, repair them.
 
-    python review1_report.py --date 2026-09-15
+    python reports/review1_report.py --date 2026-09-15
 
 Writes to data/review1/:
   orders_<date>_dirty.csv     the file with injected issues
@@ -10,9 +10,13 @@ Writes to data/review1/:
 """
 import argparse
 import json
+import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # so Python finds the project's own code
 
 from pipeline.config import load_config
 from pipeline.db import connect

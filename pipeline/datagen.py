@@ -31,7 +31,7 @@ STATUS_WEIGHTS = [0.90, 0.06, 0.04]
 MISSING_PAYMENT_RATE = 0.005   # 0.5% of orders have no payment method
 DUPLICATE_ROW_RATE = 0.002     # 0.2% of rows are duplicated
 
-# Unusual but healthy days (used by evaluate.py): name -> (share of days, orders x, prices x)
+# Unusual but healthy days (used by experiments/evaluate.py): name -> (share of days, orders x, prices x)
 SPECIAL_DAYS = {"festival": (0.03, 2.5, 1.0), "sale": (0.05, 1.6, 0.8), "slow": (0.05, 0.6, 1.0)}
 
 

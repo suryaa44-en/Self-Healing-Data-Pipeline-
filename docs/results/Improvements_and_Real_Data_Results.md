@@ -71,7 +71,7 @@ AutoHeal also has a simple backup check (z-score). With both together, it catche
 | Negative quantities (cancellations and stock corrections) | 10,624 |
 | Zero or negative prices | 2,517 |
 
-### How the test works (`python test_real_data.py`)
+### How the test works (`python experiments/test_real_data.py`)
 | Part | What it does |
 |---|---|
 | A | Cleans every real day as it is, and times it |
@@ -154,7 +154,7 @@ On real data AutoHeal is not perfect (49 mistakes), but it makes about **100 tim
 
 ## Part 6: Nothing else got worse
 - All 44 automatic tests pass.
-- The fake-data demo (`run_experiment.py`) gives the same results as before: AutoHeal 0 wrong values, normal cleaning 39–113 per day.
+- The fake-data demo (`experiments/run_experiment.py`) gives the same results as before: AutoHeal 0 wrong values, normal cleaning 39–113 per day.
 
 ---
 
@@ -166,14 +166,14 @@ On real data AutoHeal is not perfect (49 mistakes), but it makes about **100 tim
 | `pipeline/healing/imputation.py` | Random Forest skips columns with too many values |
 | `pipeline/quality.py` | 4-digit product IDs, negative numbers not "fixed", log-scale size rule |
 | `pipeline/real_data.py` | New: converts the real dataset to AutoHeal's format |
-| `test_real_data.py` | New: the real-data test (parts A, B, C) |
-| `run_experiment.py` | Uses 180 days of history |
+| `experiments/test_real_data.py` | New: the real-data test (parts A, B, C) |
+| `experiments/run_experiment.py` | Uses 180 days of history |
 
 ## How to repeat the real-data test
 ```
 pip install -r requirements.txt
-python test_real_data.py --xlsx "path/to/Online Retail.xlsx"   # first time
-python test_real_data.py                                         # afterwards
+python experiments/test_real_data.py --xlsx "path/to/Online Retail.xlsx"   # first time
+python experiments/test_real_data.py                                         # afterwards
 ```
 Results are saved in `data/uci/part_a_daily.csv` and `data/uci/part_b_accuracy.csv`.
 

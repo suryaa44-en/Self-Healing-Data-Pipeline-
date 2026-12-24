@@ -3,14 +3,18 @@
 The pipeline already does this as its last step after every run (update_powerbi),
 so you only need this script to re-export without running the pipeline.
 
-    python export_powerbi.py
-    python export_powerbi.py --config config/uci_small.yaml      (real data)
+    python reports/export_powerbi.py
+    python reports/export_powerbi.py --config config/uci_small.yaml      (real data)
 
-See docs/PowerBI_Dashboard_Guide.md for building the report.
+See docs/guides/PowerBI_Dashboard_Guide.md for building the report.
 """
 import argparse
+import sys
+from pathlib import Path
 
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # so Python finds the project's own code
 
 from pipeline.config import DEFAULT_CONFIG, load_config
 from pipeline.powerbi import export_tables

@@ -29,9 +29,9 @@ Real data: UCI Online Retail dataset (https://archive.ics.uci.edu/dataset/352/on
 
 Commands:
 ```
-python prepare_real_data.py --start 2011-11-01 --days 14
+python prepare_data/prepare_real_data.py --start 2011-11-01 --days 14
 python run_pipeline.py --config config/uci_small.yaml --start 2011-11-01 --end 2011-11-14
-python export_powerbi.py --config config/uci_small.yaml
+python reports/export_powerbi.py --config config/uci_small.yaml
 ```
 
 ### Every step connected
@@ -91,7 +91,7 @@ The review check found a bug (an approved fix was undone by the double-check). I
 
 ## 4. Full year of real data (513,530 orders)
 
-Command: `python test_real_data.py`
+Command: `python experiments/test_real_data.py`
 
 ### Speed
 | | Before improvements | Final |
@@ -123,7 +123,7 @@ Trained on the first 180 days, it checked the last 125: **12 days flagged**, alm
 ---
 
 ## 5. Fake-data demo (known answers)
-Command: `python run_experiment.py` (186 days through the full pipeline, 3 min 24 s)
+Command: `python experiments/run_experiment.py` (186 days through the full pipeline, 3 min 24 s)
 
 | Problem day | AutoHeal wrong values | Normal cleaning wrong values |
 |---|---|---|
@@ -152,9 +152,9 @@ False alarms on the 180 normal days used for training: 2 (about 1%, as designed)
 ```
 .venv\Scripts\activate
 python -m pytest -q
-python run_experiment.py
-python test_real_data.py --xlsx "path/to/Online Retail.xlsx"     # first time only needs --xlsx
-python prepare_real_data.py --start 2011-11-01 --days 14
+python experiments/run_experiment.py
+python experiments/test_real_data.py --xlsx "path/to/Online Retail.xlsx"     # first time only needs --xlsx
+python prepare_data/prepare_real_data.py --start 2011-11-01 --days 14
 python run_pipeline.py --config config/uci_small.yaml --start 2011-11-01 --end 2011-11-14
-python export_powerbi.py --config config/uci_small.yaml
+python reports/export_powerbi.py --config config/uci_small.yaml
 ```

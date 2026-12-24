@@ -1,7 +1,7 @@
 """Phase 2 demonstration: AutoHeal vs conventional rule-based cleaning on fault scenarios.
 
-    python run_experiment.py                 # Spark for history profiling
-    python run_experiment.py --engine pandas
+    python experiments/run_experiment.py                 # Spark for history profiling
+    python experiments/run_experiment.py --engine pandas
 
 Steps:
   1. Reset generated data and create 180 normal days plus 6 scenario days
@@ -16,13 +16,17 @@ Steps:
 import argparse
 import logging
 import shutil
+import sys
 import time
 from datetime import date, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from build_baseline import build, count_false_alarms
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # so Python finds the project's own code
+
+from prepare_data.build_baseline import build, count_false_alarms
 from pipeline.powerbi import build_dashboard_once, export_tables
 from pipeline.ai_dashboard import update_sales_ai_dashboard
 from pipeline.baseline import rule_based_clean

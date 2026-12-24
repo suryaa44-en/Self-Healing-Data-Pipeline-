@@ -189,7 +189,7 @@ SCENARIOS = {
     "combined": ("Data-quality faults plus the same column renames as before", scenario_combined),
 }
 
-# only used by evaluate.py, and reported separately
+# only used by experiments/evaluate.py, and reported separately
 HARD_SCENARIOS = {
     "subtle": ("Wrong values that look normal, and duplicates sent minutes later", scenario_subtle),
 }

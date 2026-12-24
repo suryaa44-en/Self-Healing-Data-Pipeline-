@@ -9,7 +9,7 @@ How a chart type is chosen: write down the question first, the question decides 
 
 Colours: blue = AutoHeal or "after", grey = normal cleaning or "before".
 
-To change the dashboard: edit this file and run  python build_dashboard.py
+To change the dashboard: edit this file and run  python reports/build_dashboard.py
 """
 
 # ---- 1. the tables: CSV file -> columns the dashboard needs, and their types ------------------------

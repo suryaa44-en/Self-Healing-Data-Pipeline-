@@ -1,4 +1,4 @@
-"""Turn the raw evaluation tables (made by evaluate.py) into the result tables for the report.
+"""Turn the raw evaluation tables (made by experiments/evaluate.py) into the result tables for the report.
 
   summarise      every metric: average over the seeds, with a 95% confidence interval
   by_fault_type  one row per kind of fault

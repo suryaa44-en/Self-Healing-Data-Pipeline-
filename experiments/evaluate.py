@@ -1,7 +1,7 @@
 """Phase 3 evaluation: repeat the fault experiment with many random seeds and measure the promised metrics.
 
-    python evaluate.py                    # 20 seeds (5-7 minutes)
-    python evaluate.py --seeds 5          # quick check
+    python experiments/evaluate.py                    # 20 seeds (5-7 minutes)
+    python experiments/evaluate.py --seeds 5          # quick check
 
 Every seed is a different shop (other products, orders and damage) in its own temporary
 folder, so your own data is not touched. For each seed:
@@ -12,7 +12,7 @@ folder, so your own data is not touched. For each seed:
   4. Compare AutoHeal's log with the answer key, and clean the same files the normal way
 
 Two kinds of shop:
-  steady  as in run_experiment.py. Gets each of the 6 planned scenarios twice, plus the "subtle"
+  steady  as in experiments/run_experiment.py. Gets each of the 6 planned scenarios twice, plus the "subtle"
           one twice (errors that look normal; reported separately).
   varied  also has festival, sale and slow days. Tests the whole-day alarms only, so it gets the
           price rise and the lost orders 7 times each. Festivals and sales are in the calendar;
@@ -23,6 +23,7 @@ import argparse
 import logging
 import os
 import shutil
+import sys
 import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -34,7 +35,9 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")    # one thread per worker, so the
 import numpy as np
 import pandas as pd
 
-from build_baseline import build
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # so Python finds the project's own code
+
+from prepare_data.build_baseline import build
 from pipeline.baseline import rule_based_clean
 from pipeline.config import load_config
 from pipeline.dag import build_pipeline
@@ -46,7 +49,7 @@ from pipeline.healing.store import SCHEMA_DRIFT, HealingStore
 from pipeline.logging_utils import get_logger
 from pipeline.metrics import baseline_fixed, natural_labels, score_faults
 from pipeline.results import by_fault_type, by_scenario, summarise
-from run_experiment import no_wait, warehouse_orders
+from experiments.run_experiment import no_wait, warehouse_orders
 
 HISTORY_START = date(2026, 4, 4)
 HISTORY_DAYS = 180

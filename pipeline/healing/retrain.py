@@ -2,7 +2,7 @@
 
 Every run already saves 8 numbers that describe that day (batch_features table).
 This step uses those saved numbers to retrain the detector once a week, so nobody
-has to run build_baseline.py by hand. Days the detector flagged as bad are left
+has to run prepare_data/build_baseline.py by hand. Days the detector flagged as bad are left
 out, so a bad day never teaches it that bad is normal.
 
 Settings (config file, "learning" section):

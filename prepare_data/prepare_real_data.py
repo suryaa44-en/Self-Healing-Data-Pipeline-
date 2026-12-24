@@ -1,8 +1,8 @@
 """Make a small slice of the REAL dataset (UCI Online Retail) ready for the full pipeline.
 
-    python prepare_real_data.py --start 2011-11-01 --days 14
+    python prepare_data/prepare_real_data.py --start 2011-11-01 --days 14
 
-Needs data/uci/online_retail.csv (made the first time you run test_real_data.py --xlsx ...).
+Needs data/uci/online_retail.csv (made the first time you run experiments/test_real_data.py --xlsx ...).
 Writes, into data/uci_small/raw/:
   * one orders file per day that the shop was open (orders_YYYY-MM-DD.csv)
   * a product database with each product's usual price
@@ -10,9 +10,13 @@ The shop was closed on Saturdays, so those days have no file (the pipeline will 
 """
 import argparse
 import shutil
+import sys
 from datetime import date, timedelta
+from pathlib import Path
 
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # so Python finds the project's own code
 
 from pipeline.config import PROJECT_ROOT, load_config
 from pipeline.datagen import write_products_db
@@ -31,7 +35,7 @@ def main():
     args = parser.parse_args()
     if not CSV_PATH.exists():
         raise SystemExit("data/uci/online_retail.csv not found. Run first: "
-                         "python test_real_data.py --xlsx \"path/to/Online Retail.xlsx\"")
+                         "python experiments/test_real_data.py --xlsx \"path/to/Online Retail.xlsx\"")
 
     config = load_config(CONFIG_PATH)
     # start clean: remove anything from an earlier run

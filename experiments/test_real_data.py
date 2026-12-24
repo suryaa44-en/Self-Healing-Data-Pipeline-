@@ -1,7 +1,7 @@
 """Test AutoHeal on a real dataset: UCI Online Retail (a UK online shop, 2010-2011).
 
-    python test_real_data.py --xlsx "path/to/Online Retail.xlsx"    # first time (converts to CSV)
-    python test_real_data.py                                          # afterwards
+    python experiments/test_real_data.py --xlsx "path/to/Online Retail.xlsx"    # first time (converts to CSV)
+    python experiments/test_real_data.py                                          # afterwards
 
 Part A - real mess:  heal every real day as it is; count what was found and fixed, and how fast.
 Part B - accuracy:   take the clean rows of 20 real days, break them on purpose, and compare
@@ -10,10 +10,14 @@ Part C - bad days:   train the anomaly detector on the first 180 real days and c
 Results are saved in data/uci/.
 """
 import argparse
+import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # so Python finds the project's own code
 
 from pipeline.baseline import rule_based_clean
 from pipeline.config import PROJECT_ROOT, load_config

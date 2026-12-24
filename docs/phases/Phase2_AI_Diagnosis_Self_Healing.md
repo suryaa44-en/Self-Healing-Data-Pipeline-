@@ -63,7 +63,7 @@ When a reviewer approves a column mapping (e.g. `client_ref -> customer_id`), it
 
 ## 4. Where PySpark is used
 
-`build_baseline.py --engine spark` profiles every historical batch in one distributed Spark job and computes 8 data-quality features per batch (row count, null rate, duplicate rate, invalid-format rate, mean price, mean quantity, distinct-customer ratio, completion rate). These train the batch anomaly detector.
+`prepare_data/build_baseline.py --engine spark` profiles every historical batch in one distributed Spark job and computes 8 data-quality features per batch (row count, null rate, duplicate rate, invalid-format rate, mean price, mean quantity, distinct-customer ratio, completion rate). These train the batch anomaly detector.
 - The Spark and pandas versions give identical results (verified by a test).
 - On Windows, Spark cannot read files without Hadoop's `winutils.exe`. Files are read with pandas and handed to Spark, and all computation runs in Spark. On Linux or a cluster, `spark.read.csv` is used directly.
 
@@ -71,7 +71,7 @@ When a reviewer approves a column mapping (e.g. `client_ref -> customer_id`), it
 
 ## 5. Experiment results
 
-`python run_experiment.py` builds 180 normal days, trains the detector, then runs 6 fault scenarios through AutoHeal and through a **conventional rule-based cleaner** (drop duplicates, mean/mode fill, IQR clipping, no schema adaptation). Both outputs are scored cell by cell against the known clean data.
+`python experiments/run_experiment.py` builds 180 normal days, trains the detector, then runs 6 fault scenarios through AutoHeal and through a **conventional rule-based cleaner** (drop duplicates, mean/mode fill, IQR clipping, no schema adaptation). Both outputs are scored cell by cell against the known clean data.
 
 | Day | Scenario | Quality before → after | AutoHeal wrong cells | Baseline wrong cells | AutoHeal held for review | Detected as |
 |---|---|---|---|---|---|---|
@@ -95,7 +95,7 @@ When a reviewer approves a column mapping (e.g. `client_ref -> customer_id`), it
 
 ## 6. Data for the Power BI dashboard
 
-`python export_powerbi.py` (also run at the end of the experiment) writes these tables to `data/powerbi/`. See `docs/PowerBI_Dashboard_Guide.md`.
+`python reports/export_powerbi.py` (also run at the end of the experiment) writes these tables to `data/powerbi/`. See `docs/guides/PowerBI_Dashboard_Guide.md`.
 
 | File | Contents |
 |---|---|
@@ -117,16 +117,16 @@ When a reviewer approves a column mapping (e.g. `client_ref -> customer_id`), it
 pip install -r requirements.txt
 
 # Full Phase 2 demo (about 1 minute; resets generated data)
-python run_experiment.py                  # uses PySpark (needs Java 17+)
-python run_experiment.py --engine pandas  # without Spark
+python experiments/run_experiment.py                  # uses PySpark (needs Java 17+)
+python experiments/run_experiment.py --engine pandas  # without Spark
 
 # Day-to-day use
-python build_baseline.py --start 2026-09-01 --end 2026-09-30 --engine spark
+python prepare_data/build_baseline.py --start 2026-09-01 --end 2026-09-30 --engine spark
 python run_pipeline.py --date 2026-10-01
 python review.py list
 python review.py approve 12 13            # or: approve --all --date 2026-10-01
 python run_pipeline.py --date 2026-10-01  # re-run applies the decisions
-python export_powerbi.py
+python reports/export_powerbi.py
 
 python -m pytest -q                       # 44 tests
 set RUN_SPARK_TESTS=1 && python -m pytest -q -k spark   # optional Spark parity test
@@ -148,7 +148,7 @@ set RUN_SPARK_TESTS=1 && python -m pytest -q -k spark   # optional Spark parity 
 | `pipeline/baseline.py` | Conventional rule-based cleaner (comparison baseline) |
 | `pipeline/evaluation.py` | Cell-level scoring against ground truth |
 | `pipeline/faults.py` | Fault scenarios (extended) |
-| `build_baseline.py`, `review.py`, `run_experiment.py`, `export_powerbi.py` | Command-line tools |
+| `prepare_data/build_baseline.py`, `review.py`, `experiments/run_experiment.py`, `reports/export_powerbi.py` | Command-line tools |
 | `tests/test_healing.py` | 14 Phase 2 tests + 1 optional Spark test |
 
 ---

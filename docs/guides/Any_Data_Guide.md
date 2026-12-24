@@ -73,7 +73,7 @@ Practice: insurance, weather, Titanic. Unseen: penguins, diamonds, cars (mpg), t
 
 "Normal cleaning" fills gaps with the average or most common value and cuts off high and low numbers. That also changes many correct values, which is why its number is so high.
 
-Repeat it: `python evaluate_anydata.py *.csv --seeds 20`
+Repeat it: `python experiments/evaluate_anydata.py *.csv --seeds 20`
 
 ## Limits
 
@@ -96,4 +96,4 @@ Repeat it: `python evaluate_anydata.py *.csv --seeds 20`
 | `pipeline/anydata/guess.py` | fills missing values and measures how good the guesses are |
 | `pipeline/anydata/healer.py` | find, explain, fix, check again |
 | `pipeline/anydata/run.py` | saves the results and reads your answers |
-| `pipeline/anydata/faults.py`, `evaluate_anydata.py` | the test |
+| `pipeline/anydata/faults.py`, `experiments/evaluate_anydata.py` | the test |
