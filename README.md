@@ -5,7 +5,7 @@ Team: Surya V, Tilak R, Pragatheesh S. Guide: Dr Satheesh Kumar B.
 
 Shops receive order data every day, and that data is often damaged: missing values, the same order twice, wrong prices, renamed columns. Normally a person has to find and fix this. **AutoHeal does it by itself**, asks a person only when it is unsure, and shows the result in Power BI.
 
-**Contents:** [How it works](#how-it-works) · [Example](#a-small-example) · [Who decides what](#who-decides-what) · [Dashboards](#the-two-dashboards) · [Results](#headline-result-20-random-seeds-6-fault-scenarios) · [Limits](#known-limits) · [Quick start](#quick-start) · [Files](#project-structure-what-each-file-does)
+**Contents:** [How it works](#how-it-works) · [Example](#a-small-example) · [Who decides what](#who-decides-what) · [Dashboards](#the-two-dashboards) · [Benchmarks](#benchmarks) · [Limits](#known-limits) · [Quick start](#quick-start) · [Files](#project-structure-what-each-file-does)
 
 ## How it works
 
@@ -88,12 +88,38 @@ Made from a dataset it had never seen (medical insurance costs):
 | 2. AI Diagnosis and Self-Healing | Anomaly and drift detection, diagnosis, recovery engine, confidence scoring, verification, rollback, quarantine, review, repair history | Done: [Phase 2 report](docs/phases/Phase2_AI_Diagnosis_Self_Healing.md) |
 | 3. Dashboard, Testing and Evaluation | Power BI dashboard, integration, larger evaluation against baseline, report and demo | In progress: evaluation done ([report](docs/results/Evaluation_Report.md)); both dashboards done ([AutoHeal](docs/guides/PowerBI_Dashboard_Guide.md), [AI](docs/guides/AI_Dashboard_Guide.md)); report and demo left |
 
-## Headline result (20 random seeds, 6 fault scenarios)
-AutoHeal found **99.96%** of the injected faults, fixed **70%** of them with no person, and only **0.08%** of its automatic repairs were wrong. It wrote 0.03 wrong values per damaged day; the conventional rule-based cleaner wrote 79, and failed outright when source columns were renamed. AutoHeal held 1.6% of rows for human review.
+## Benchmarks
 
-Details: [evaluation report](docs/results/Evaluation_Report.md).
+AutoHeal against **normal cleaning** (a typical fixed script). The data was damaged on purpose, so the right answers are known.
+
+**Accuracy**
+
+| | AutoHeal | Normal cleaning |
+|---|---|---|
+| Shop orders: damage found | **99.96%** | – |
+| Shop orders: repaired correctly without a person | **70.4%** | 12.4% |
+| Shop orders: wrong values per damaged day | **0.03** | 78.7 |
+| Real shop orders: correct values | **99.95%** | 98.24% |
+| 5 other public datasets: repaired correctly without a person | **62.7%** | not measured |
+| 5 other public datasets: wrong values left without a warning, per test | **3.1** | 606.1 |
+
+What AutoHeal does not repair is mostly sent to a person, marked "unknown" or left empty, not guessed.
+
+**Speed** (laptop, Intel i5-13450HX)
+
+| | AutoHeal | Normal cleaning |
+|---|---|---|
+| One damaged day, about 500 orders | 0.9–1.3 s | under 0.02 s |
+| One damaged day, about 10,000 orders | 5–8 s | under 0.1 s |
+| Taxi table, 5,100 rows and 14 columns | 11 s | under 0.1 s |
+| One year of real orders (513,530), as received | 57–103 s | not measured |
+
+AutoHeal is slower because it tests several ways to fill a gap and checks every repair again.
+
+All numbers, how they were measured and how to repeat them: **[Benchmarks](docs/results/Benchmarks.md)** · [evaluation report](docs/results/Evaluation_Report.md)
 
 ## Known limits
+- It is much slower than a simple cleaning script. A day with 50,000 orders took about 43 seconds.
 - It does not notice wrong prices or quantities that look normal.
 - It needs at least 4 past festivals before it can judge a festival day.
 - The daily pipeline is made for shop orders. Other tables are repaired with the general mode, which knows less about the subject and so leaves more to a person.
@@ -113,6 +139,7 @@ pip install -r requirements.txt   # PySpark needs Java 17+
 
 python experiments/run_experiment.py          # full Phase 2 demo: history, Spark profiling, 6 scenarios, comparison
 python experiments/evaluate.py                # full evaluation: 20 seeds, all metrics (5-7 minutes)
+python experiments/benchmark_speed.py    # speed test (2-3 minutes)
 python review.py list             # repairs waiting for a human
 python reports/export_powerbi.py          # re-export Power BI tables by hand (the pipeline already does it every run)
 python reports/build_dashboard.py --open  # rebuild the Power BI dashboard and open it
@@ -155,7 +182,8 @@ final year project/
 │   ├── run_experiment.py    ← full Phase 2 demo: AutoHeal vs normal cleaning
 │   ├── evaluate.py          ← Phase 3: repeat the experiment with 20 seeds and work out all the metrics
 │   ├── evaluate_anydata.py  ← test heal_any on datasets that are damaged on purpose
-│   └── test_real_data.py    ← test on a full year of real shop data
+│   ├── test_real_data.py    ← test on a full year of real shop data
+│   └── benchmark_speed.py   ← time AutoHeal and normal cleaning on the same data
 ├── reports/                 ← dashboards and exports, made by hand
 │   ├── build_dashboard.py   ← build the Power BI dashboard again (the pipeline builds it the first time)
 │   ├── export_powerbi.py    ← save results as CSV files for Power BI
