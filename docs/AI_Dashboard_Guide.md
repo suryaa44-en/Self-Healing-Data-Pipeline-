@@ -51,5 +51,5 @@ A suggestion is thrown out when:
 ## Limits
 
 - The checks catch charts that make no sense. They cannot tell whether a question is interesting, or whether its wording fits the chart perfectly. The name of the calculation is therefore always shown behind the question.
-- AutoHeal's repairs know only shop orders. Another dataset gets a dashboard, but is not repaired.
+- This command only makes a dashboard. To repair the data first, use `heal_any.py` ([guide](Any_Data_Guide.md)).
 - One CSV file at a time, with column names in the first row.

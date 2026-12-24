@@ -53,6 +53,16 @@ It is one connected pipeline: after the file arrives, every step runs by itself.
 | Charts on the AI dashboard | A local AI model (Ollama). Our code checks its choices |
 | The numbers on every chart | Power BI. The AI never calculates |
 
+## Any other data
+
+AutoHeal also has a general mode for **any table** (CSV, Excel, JSON, Parquet), for example hospital, weather or taxi data. It learns what the columns are, fixes what it is sure about, asks about the rest, and makes an AI dashboard:
+
+```bash
+python heal_any.py patients.csv
+```
+
+On 5 datasets it had not been adjusted for, it repaired 62.7% of the damage by itself and 0.4% wrongly. [Guide and test results](docs/Any_Data_Guide.md)
+
 ## The two dashboards
 
 **1. AutoHeal dashboard:** what was found, what was fixed, and how good AutoHeal is. Six pages, built by the first pipeline run. [Guide](docs/PowerBI_Dashboard_Guide.md)
@@ -86,7 +96,7 @@ Details: [evaluation report](docs/Evaluation_Report.md).
 ## Known limits
 - It does not notice wrong prices or quantities that look normal.
 - It needs at least 4 past festivals before it can judge a festival day.
-- AutoHeal repairs only shop orders. Any other dataset gets an AI dashboard, but is not repaired.
+- The daily pipeline is made for shop orders. Other tables are repaired with the general mode, which knows less about the subject and so leaves more to a person.
 - The AI model is ready-made, not trained by us. Its questions make sense, but the wording is not always perfect.
 - Power BI Desktop does not reload by itself: press **Refresh** after a run.
 
@@ -107,7 +117,8 @@ python review.py list             # repairs waiting for a human
 python export_powerbi.py          # re-export Power BI tables by hand (the pipeline already does it every run)
 python build_dashboard.py --open  # rebuild the Power BI dashboard and open it
 python ai_dashboard.py data.csv --open   # any CSV file: a local AI chooses the charts (docs/AI_Dashboard_Guide.md)
-python -m pytest -q               # 76 tests
+python heal_any.py data.csv       # repair any table and make a dashboard (docs/Any_Data_Guide.md)
+python -m pytest -q               # 102 tests
 ```
 
 Other commands:
@@ -139,6 +150,8 @@ final year project/
 ├── export_powerbi.py    ← save results as CSV files for Power BI
 ├── build_dashboard.py   ← build the Power BI dashboard again (the pipeline builds it the first time)
 ├── ai_dashboard.py      ← make a dashboard for ANY CSV file; a local AI (Ollama) chooses the charts
+├── heal_any.py          ← repair ANY table file and make a dashboard
+├── evaluate_anydata.py  ← test heal_any on datasets that are damaged on purpose
 ├── generate_data.py     ← create the fake shop data
 ├── review1_report.py    ← Review 1 demo (numbers for the Review 1 dashboard)
 ├── test_real_data.py    ← test on a full year of real shop data
@@ -167,6 +180,8 @@ final year project/
 │   ├── metrics.py               ← precision, recall, success rate ... from the answer key of injected faults
 │   ├── results.py               ← turns the evaluation numbers into the result tables
 │   ├── config.py, db.py, exceptions.py, logging_utils.py  ← small helpers
+│   │
+│   ├── anydata/                 ← AutoHeal for any table (used by heal_any.py)
 │   │
 │   └── healing/                 ← 2. AUTOHEAL: the self-healing part (Phase 2)
 │       ├── engine.py            ← the main loop: find → explain → fix → double-check

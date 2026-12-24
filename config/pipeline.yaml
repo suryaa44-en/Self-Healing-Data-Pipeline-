@@ -16,6 +16,7 @@ paths:
   evaluation_dir: data/evaluation
   dashboard_dir: dashboard/powerbi
   ai_dashboard_dir: dashboard/ai
+  anydata_dir: data/anydata
 
 api:
   # Frankfurter: free exchange-rate API, no key needed. Historical rates at /<YYYY-MM-DD>.
